@@ -13,6 +13,14 @@
 
 var UNIT = 'lb';
 
+// Leave blank when the script is bound to the sheet (Extensions → Apps Script).
+// For a standalone script, put the spreadsheet's ID (from its URL) here.
+var SHEET_ID = '';
+
+function ss_() {
+  return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActive();
+}
+
 var PROGRAM_HEADERS = ['Workout', 'Group', 'Exercise', 'Category', 'Type', 'Sets',
   'Target', 'Per Side', 'Notes', 'Alternative For'];
 
@@ -55,7 +63,7 @@ function setup() {
 }
 
 function ensureSheets_() {
-  var ss = SpreadsheetApp.getActive();
+  var ss = ss_();
   var programs = ss.getSheetByName('Programs');
   if (!programs) {
     programs = ss.insertSheet('Programs');
@@ -78,7 +86,7 @@ function writeHeader_(sheet, headers) {
 /** Everything the app needs in one round trip. */
 function getData() {
   var sheets = ensureSheets_();
-  var tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  var tz = ss_().getSpreadsheetTimeZone();
 
   var programs = readTable_(sheets.programs).map(function (r) {
     return {

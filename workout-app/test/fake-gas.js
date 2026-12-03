@@ -28,7 +28,7 @@
     getSpreadsheetTimeZone: () => 'UTC'
   };
   g.__sheets = sheets;
-  g.SpreadsheetApp = { getActive: () => ss };
+  g.SpreadsheetApp = { getActive: () => ss, openById: () => ss };
   g.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
   g.Utilities = { formatDate(d, tz, p) {
     const pad = n => String(n).padStart(2, '0');

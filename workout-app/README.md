@@ -9,6 +9,8 @@ A phone web app for logging workouts. Every set you save goes into a Google Shee
 
 ## Setup (about 10 minutes, one time)
 
+`Code.gs` has a `SHEET_ID` setting. Leave it blank when the script is attached to the sheet (the steps below). If you put the code in a standalone Apps Script project instead, set it to the ID from the sheet's URL.
+
 1. Create a blank Google Sheet (sheets.new) and name it e.g. "Workout Log".
 2. In the sheet, open **Extensions → Apps Script**.
 3. Replace the contents of `Code.gs` with this folder's [`Code.gs`](Code.gs).
