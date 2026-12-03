@@ -1,0 +1,48 @@
+# Workout Log
+
+A phone web app for logging workouts. Every set you save goes into a Google Sheet you own. It's free, there's no server to run, and Meghan's programs live in the sheet, so you change a workout by editing rows.
+
+- **Workout**: pick a program, and each exercise shows its target, your coach's notes and what you did last time. You enter weight, reps and RPE (or seconds), and it suggests going heavier once you hit the top of a rep range. Coop swaps take one tap, and you can add one-off exercises.
+- **History**: every session, expandable, with PRs marked. You can delete a session you logged by mistake.
+- **Stats**: workouts per week, weekly streak, PRs, a progress chart per exercise (estimated 1-rep max that accounts for RPE, best reps for bodyweight moves, longest set for timed ones), sets by movement pattern and your most-trained exercises.
+- **Bad gym signal**: an unfinished workout autosaves on the phone. If saving fails, the workout stays queued on the phone and you can retry. Retried uploads are never double-logged.
+
+## Setup (about 10 minutes, one time)
+
+1. Create a blank Google Sheet (sheets.new) and name it e.g. "Workout Log".
+2. In the sheet, open **Extensions → Apps Script**.
+3. Replace the contents of `Code.gs` with this folder's [`Code.gs`](Code.gs).
+4. Click **+ → HTML**, name it `Index` (exactly), and paste in [`Index.html`](Index.html).
+5. Save. Choose `setup` in the function dropdown and click **Run**. Approve the permission prompt. It's your own script asking to edit your own sheet. If you see "Google hasn't verified this app", choose Advanced → Go to (project). This creates the **Programs** tab (both workouts pre-loaded) and the **Log** tab.
+6. **Deploy → New deployment → ⚙ Web app**. Set Execute as: **Me** and Who has access: **Only myself**. Click Deploy and copy the URL.
+7. On your phone, open the URL while signed in to the same Google account, then add it to your home screen (iPhone: Share → Add to Home Screen).
+
+**After you change the code**, go to Deploy → Manage deployments → ✏️ → Version: **New version** → Deploy. Otherwise the URL keeps serving the old code. You don't need to redeploy after editing the *sheet*.
+
+## Editing workouts (Programs tab)
+
+One row per exercise. Rows that share a **Workout** name make up one workout, in row order.
+
+| Column | Meaning |
+|---|---|
+| Workout | Name shown on the start screen |
+| Group | Section heading, e.g. `Prep (superset OK)`, `Main`, `Superset` |
+| Exercise | Name. Keep it identical across weeks or progress history splits |
+| Category | Movement pattern used in stats: Squat, Hinge, Single Leg, Push, Pull, Shoulders, Arms, Core, Glutes, Power… |
+| Type | `weight` (load × reps), `bodyweight` (reps) or `time` (seconds, optional load) |
+| Sets | Number of set rows shown (you can add or remove sets in the app) |
+| Target | Free text such as `6-8 @ RPE 8`. A range like `6-8` enables the "go heavier" hint |
+| Per Side | `Yes` for single-side work (reps logged are per side) |
+| Notes | Coaching cues shown under the exercise |
+| Alternative For | Makes this row a swap option for the named exercise instead of a separate one (e.g. Dead Start Pushups ↔ Med Ball Slams for coop days) |
+
+## Things to know
+
+- **Dumbbell weights are per dumbbell.** Log what's printed on one bell, the same way every time.
+- **Estimated 1RM is a trend line, not a test result.** It's most trustworthy for 3–10 rep sets with an honest RPE. Compare an exercise against itself; don't compare exercises.
+- **The Log tab is plain data.** Pivot or chart it however you like. Don't rename the header row; the app finds columns by name.
+- Units: change `var UNIT = 'lb'` at the top of `Code.gs` to `'kg'` if you use kilograms.
+
+## Tests
+
+`node test/server.test.js` runs `Code.gs` against an in-memory fake of Sheets. `node test/ui.test.js` runs the full app in a headless iPhone-sized browser on that fake. It logs a workout, checks autosave, the offline queue, retry and the stats charts, and writes screenshots to `test/out/`.

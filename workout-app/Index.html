@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4; --surface: #ffffff; --surface-2: #f0f0ee; --border: #e2e2df;
+  --text: #191919; --text-2: #666666; --accent: #257de0; --on-accent: #ffffff;
+  --grid: #e6e6e6; --series: #257de0; --series-wash: rgba(37,125,224,.10);
+  --good: #0a7d22; --critical: #c62828;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #111111; --surface: #1b1b1b; --surface-2: #252525; --border: #2e2e2e;
+    --text: #efefef; --text-2: #9c9c9c; --accent: #338ced; --on-accent: #ffffff;
+    --grid: #2c2c2c; --series: #338ced; --series-wash: rgba(51,140,237,.12);
+    --good: #0aac23; --critical: #eb6263;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+main { max-width: 640px; margin: 0 auto; padding: 12px 14px calc(88px + env(safe-area-inset-bottom)); }
+h1 { font-size: 24px; margin: 8px 2px 14px; }
+h2 { font-size: 15px; margin: 22px 2px 8px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.muted { color: var(--text-2); }
+.small { font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+button { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; background: var(--surface-2); color: var(--text); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.danger { color: var(--critical); }
+button.link { background: none; padding: 4px 6px; color: var(--accent); }
+button.block { display: block; width: 100%; padding: 14px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.spread { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); }
+input, select, textarea { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; width: 100%; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+input::placeholder { color: var(--text-2); opacity: .55; }
+textarea { min-height: 60px; resize: vertical; }
+
+/* workout picker */
+.pick { display: block; width: 100%; text-align: left; padding: 16px; margin-bottom: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+.pick b { display: block; font-size: 18px; }
+
+/* session */
+.group-label { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 18px 2px 6px; text-transform: uppercase; letter-spacing: .04em; }
+.ex-title { font-weight: 650; font-size: 17px; }
+.ex-meta { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.last { font-size: 13px; margin-top: 8px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2); }
+.hint { color: var(--good); font-weight: 600; }
+.sets { margin-top: 10px; }
+.set-row { display: grid; gap: 6px; align-items: center; margin-bottom: 6px; }
+.set-row.c3 { grid-template-columns: 28px 1fr 1fr 0.8fr; }
+.set-row.c2 { grid-template-columns: 28px 1fr 1fr; }
+.set-row .n { color: var(--text-2); font-size: 13px; text-align: center; }
+.set-row.head { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+.set-row input { text-align: center; padding: 10px 4px; }
+.set-row.done input { border-color: var(--good); }
+.ex-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.session-head input { max-width: 170px; }
+.sticky-actions { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); display: flex; gap: 8px; margin-top: 16px; }
+.sticky-actions .primary { flex: 1; }
+
+/* nav */
+nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+nav button { flex: 1; background: none; border-radius: 0; padding: 12px 0 14px; color: var(--text-2); font-size: 13px; font-weight: 600; }
+nav button[aria-current="page"] { color: var(--accent); }
+nav svg { display: block; margin: 0 auto 2px; }
+
+.banner { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); margin-bottom: 10px; font-size: 14px; }
+.toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: 90vw; }
+
+/* history */
+.hist-sets { font-size: 14px; margin-top: 8px; }
+.hist-sets div { padding: 3px 0; border-top: 1px solid var(--border); }
+
+/* stats */
+.filters { display: flex; gap: 6px; margin: 0 0 12px; }
+.filters button { padding: 7px 12px; font-size: 14px; }
+.filters button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; }
+.tile .label { font-size: 13px; color: var(--text-2); }
+.tile .value { font-size: 28px; font-weight: 650; margin-top: 2px; }
+.tile .sub { font-size: 12px; color: var(--text-2); }
+.chart { width: 100%; overflow: visible; }
+.chart text { fill: var(--text-2); font-size: 11px; }
+.chart .grid { stroke: var(--grid); stroke-width: 1; }
+.chart .hit { fill: transparent; cursor: pointer; outline: none; }
+.chart .col { fill: var(--series); }
+.chart .col.hover { opacity: .75; }
+.chart .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .area { fill: var(--series-wash); }
+.chart .dot { fill: var(--series); stroke: var(--surface); stroke-width: 2; }
+.chart .xhair { stroke: var(--text-2); stroke-width: 1; }
+.chart .endlabel { fill: var(--text); font-weight: 600; font-size: 12px; }
+.bars .b-row { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: center; margin: 7px 0; font-size: 14px; }
+.bars .b-track { display: flex; align-items: center; gap: 6px; }
+.bars .b-fill { height: 16px; background: var(--series); border-radius: 0 4px 4px 0; min-width: 2px; }
+.bars .b-val { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--border); }
+th { color: var(--text-2); font-weight: 600; font-size: 12px; border-top: 0; }
+td.nowrap { white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+details summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-top: 8px; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.15); z-index: 30; display: none; white-space: nowrap; }
+#tip strong { display: block; font-size: 15px; }
+.empty { text-align: center; padding: 30px 10px; color: var(--text-2); }
+</style>
+</head>
+<body>
+<main id="app"><p class="muted">Loading…</p></main>
+<nav id="nav">
+  <button data-tab="log"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>Workout</button>
+  <button data-tab="history"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</button>
+  <button data-tab="stats"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats</button>
+</nav>
+<div id="tip" role="tooltip"></div>
+
+<script>
+/* ======================= state & utilities ======================= */
+var DATA = null;              // {unit, programs[], log[]}
+var IDX = null;               // derived indexes, rebuilt on each load
+var tab = 'log';
+var active = store('wl.active', null);     // in-progress session (autosaved locally)
+var pending = store('wl.pending', []);     // finished sessions not yet confirmed by the server
+var range = store('wl.range', '12w');
+var progressEx = store('wl.progressEx', null);
+var openSessions = {};
+var confirmDelete = null;
+var addingExercise = false;
+var syncing = false;
+
+function store(k, d, v) {
+  try {
+    if (arguments.length > 2) { localStorage.setItem(k, JSON.stringify(v)); return v; }
+    var s = localStorage.getItem(k); return s ? JSON.parse(s) : d;
+  } catch (e) { return d; }
+}
+function persist() { store('wl.active', null, active); store('wl.pending', null, pending); }
+
+function esc(s) {
+  return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function api(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolve, reject) {
+    var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+    r[fn].apply(r, args);
+  });
+}
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function parseYmd(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function today() { return ymd(new Date()); }
+function addDays(d, n) { var x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function weekStart(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return addDays(x, -((x.getDay() + 6) % 7)); }
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function shortDate(s) { var d = parseYmd(s); return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+function longDate(s) { var d = parseYmd(s); return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()] + ', ' + shortDate(s) + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); }
+function fmtNum(n) { return n === null || n === undefined ? '' : (Math.round(n * 10) / 10).toLocaleString(); }
+function key(name) { return String(name).trim().toLowerCase(); }
+function num(v) { if (v === '' || v === null || v === undefined) return null; var n = Number(v); return isFinite(n) ? n : null; }
+function newId() { return 'S' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+var toastTimer;
+function toast(msg) {
+  var t = document.querySelector('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.style.display = 'none'; }, 2800);
+}
+
+/* ======================= derived data ======================= */
+// Strength estimate. RPE converts to reps-in-reserve (RPE 8 = 2 left), so a set
+// of 8 @ RPE 8 counts like a 10-rep max. Epley formula; trend matters, not the absolute.
+function e1rm(weight, reps, rpe) {
+  if (!weight || !reps) return null;
+  var rir = rpe ? Math.max(0, Math.min(4, 10 - rpe)) : 0;
+  return weight * (1 + (reps + rir) / 30);
+}
+// One comparable number per set, by exercise type.
+function setScore(r) {
+  if (r.type === 'weight') return r.weight ? e1rm(r.weight, r.reps, r.rpe) : null;
+  if (r.type === 'time') return r.seconds;
+  return r.reps;
+}
+var METRIC = { weight: 'Est. 1-rep max', bodyweight: 'Best set (reps)', time: 'Longest set (sec)' };
+
+function buildIndex() {
+  var sessions = {}, byEx = {};
+  DATA.log.forEach(function (r) {
+    var s = sessions[r.sessionId] || (sessions[r.sessionId] = { id: r.sessionId, date: r.date, workout: r.workout, rows: [], loggedAt: r.loggedAt });
+    s.rows.push(r);
+  });
+  var list = Object.keys(sessions).map(function (k) { return sessions[k]; });
+  list.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.loggedAt < b.loggedAt ? 1 : -1); });
+
+  // per exercise: sessions oldest→newest with best score, for progress + PRs
+  list.slice().reverse().forEach(function (s) {
+    var seen = {};
+    s.rows.forEach(function (r) {
+      var k = key(r.exercise);
+      if (!seen[k]) {
+        seen[k] = { date: s.date, sessionId: s.id, rows: [], best: null, bestRow: null };
+        (byEx[k] = byEx[k] || { name: r.exercise, type: r.type, category: r.category, hist: [] }).hist.push(seen[k]);
+        byEx[k].name = r.exercise; byEx[k].type = r.type; byEx[k].category = r.category;
+      }
+      var e = seen[k]; e.rows.push(r);
+      var sc = setScore(r);
+      if (sc !== null && (e.best === null || sc > e.best)) { e.best = sc; e.bestRow = r; }
+    });
+  });
+  // mark PRs: beats every earlier session of that exercise (first session is a baseline, not a PR)
+  Object.keys(byEx).forEach(function (k) {
+    var top = null;
+    byEx[k].hist.forEach(function (h) {
+      h.pr = top !== null && h.best !== null && h.best > top + 1e-9;
+      if (h.best !== null && (top === null || h.best > top)) top = h.best;
+    });
+  });
+  IDX = { sessions: list, byEx: byEx };
+}
+
+function workoutList() {
+  var order = [], map = {};
+  DATA.programs.forEach(function (p) {
+    if (!map[p.workout]) { map[p.workout] = []; order.push(p.workout); }
+    map[p.workout].push(p);
+  });
+  return order.map(function (w) { return { name: w, rows: map[w] }; });
+}
+
+function lastTime(exercise, excludeSessionId) {
+  var ex = IDX.byEx[key(exercise)];
+  if (!ex) return null;
+  for (var i = ex.hist.length - 1; i >= 0; i--) if (ex.hist[i].sessionId !== excludeSessionId) return ex.hist[i];
+  return null;
+}
+
+function describeSet(r) {
+  var u = DATA.unit;
+  if (r.type === 'time') return (r.weight ? fmtNum(r.weight) + u + ' · ' : '') + fmtNum(r.seconds) + 's';
+  var s = (r.type === 'weight' && r.weight ? fmtNum(r.weight) + '×' : '') + fmtNum(r.reps);
+  if (r.type === 'bodyweight') s += ' reps';
+  return s + (r.rpe ? ' @' + fmtNum(r.rpe) : '');
+}
+
+// Double progression: hit the top of the rep range on every set at RPE ≤ 9 → go heavier.
+function progressionHint(entry, last) {
+  if (!last || entry.type !== 'weight') return '';
+  // Only for rep ranges ("6-8"); fixed-rep work like 5×3 @ RPE 6→8 progresses by RPE instead.
+  var m = String(entry.target).match(/^\s*(\d+)\s*-\s*(\d+)/);
+  if (!m) return '';
+  var top = +m[2];
+  var ok = last.rows.length >= 1 && last.rows.every(function (r) { return r.reps >= top && (!r.rpe || r.rpe <= 9); });
+  return ok ? 'Hit ' + top + '+ on every set last time — try going heavier.' : '';
+}
+
+/* ======================= session (logging) ======================= */
+function programEntry(p, options) {
+  return {
+    exercise: p.exercise, category: p.category, type: p.type, perSide: p.perSide,
+    group: p.group, target: p.target, progNotes: p.notes,
+    sets: Array.apply(null, Array(p.sets)).map(function () { return {}; }),
+    notes: '', options: options || [p], opt: 0
+  };
+}
+
+function startSession(name) {
+  var w = workoutList().filter(function (x) { return x.name === name; })[0];
+  var entries = [];
+  if (w) {
+    w.rows.filter(function (p) { return !p.altFor; }).forEach(function (p) {
+      var alts = w.rows.filter(function (a) { return key(a.altFor) === key(p.exercise); });
+      entries.push(programEntry(p, [p].concat(alts)));
+    });
+  }
+  active = { id: newId(), date: today(), workout: name || 'Freestyle', entries: entries, started: Date.now() };
+  persist(); render(); window.scrollTo(0, 0);
+}
+
+function swapEntry(i) {
+  var e = active.entries[i];
+  e.opt = (e.opt + 1) % e.options.length;
+  var p = e.options[e.opt];
+  var fresh = programEntry(p, e.options);
+  fresh.opt = e.opt; fresh.notes = e.notes;
+  active.entries[i] = fresh;
+  persist(); render();
+}
+
+function sessionPayload(s) {
+  return {
+    id: s.id, date: s.date, workout: s.workout,
+    entries: s.entries.map(function (e) {
+      return {
+        exercise: e.exercise, category: e.category, type: e.type, perSide: e.perSide, notes: e.notes,
+        sets: e.sets.filter(function (x) { return num(x.reps) !== null || num(x.seconds) !== null; })
+          .map(function (x) { return { reps: num(x.reps), weight: num(x.weight), seconds: num(x.seconds), rpe: num(x.rpe) }; })
+      };
+    }).filter(function (e) { return e.sets.length; })
+  };
+}
+
+function finishSession() {
+  var payload = sessionPayload(active);
+  if (!payload.entries.length) { toast('Log at least one set first (reps or seconds).'); return; }
+  pending.push(payload);
+  active = null; persist();
+  toast('Saving…');
+  render();
+  syncPending();
+}
+
+function syncPending() {
+  if (syncing || !pending.length) return Promise.resolve();
+  syncing = true;
+  var p = pending[0];
+  return api('saveSession', p).then(function () {
+    pending.shift(); persist(); syncing = false;
+    if (pending.length) return syncPending();
+    toast('Saved to Google Sheets ✓');
+    return refresh();
+  }, function (err) {
+    syncing = false; render();
+    toast('Not saved yet — no connection? Kept on this phone. (' + (err && err.message || err) + ')');
+  });
+}
+
+/* ======================= rendering ======================= */
+function render() {
+  document.querySelectorAll('#nav button').forEach(function (b) {
+    b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
+  });
+  hideTip();
+  var html = pendingBanner();
+  if (!DATA) html += '<p class="muted">Loading…</p>';
+  else if (tab === 'log') html += active ? renderSession() : renderPicker();
+  else if (tab === 'history') html += renderHistory();
+  else html += renderStats();
+  document.getElementById('app').innerHTML = html;
+  if (tab === 'stats' && DATA) bindCharts();
+}
+
+function pendingBanner() {
+  if (!pending.length) return '';
+  return '<div class="banner spread"><span>' + pending.length + ' workout' + (pending.length > 1 ? 's' : '') +
+    ' saved on this phone, not yet in Sheets.</span><button class="link" data-action="retry">' + (syncing ? 'Syncing…' : 'Retry') + '</button></div>';
+}
+
+function renderPicker() {
+  var h = '<h1>Start a workout</h1>';
+  var lastBy = {};
+  IDX.sessions.forEach(function (s) { if (!lastBy[s.workout]) lastBy[s.workout] = s.date; });
+  workoutList().forEach(function (w) {
+    var n = w.rows.filter(function (p) { return !p.altFor; }).length;
+    h += '<button class="pick" data-action="start" data-name="' + esc(w.name) + '"><b>' + esc(w.name) + '</b>' +
+      '<span class="muted small">' + n + ' exercises' + (lastBy[w.name] ? ' · last done ' + esc(longDate(lastBy[w.name])) : ' · not done yet') + '</span></button>';
+  });
+  h += '<button class="pick" data-action="start" data-name=""><b>Freestyle</b><span class="muted small">Empty session — add exercises as you go</span></button>';
+  h += '<p class="muted small">Workouts come from the <b>Programs</b> tab of your Google Sheet. Add rows there to create new ones.</p>';
+  return h;
+}
+
+function setHeader(type) {
+  if (type === 'weight') return '<div class="set-row c3 head"><span class="n">Set</span><span>' + esc(DATA.unit) + '</span><span>Reps</span><span>RPE</span></div>';
+  if (type === 'time') return '<div class="set-row c2 head"><span class="n">Set</span><span>' + esc(DATA.unit) + ' (opt.)</span><span>Seconds</span></div>';
+  return '<div class="set-row c2 head"><span class="n">Set</span><span>Reps</span><span>RPE</span></div>';
+}
+
+function inputHtml(i, j, field, val, ph) {
+  return '<input type="number" inputmode="decimal" step="any" min="0" data-ex="' + i + '" data-set="' + j + '" data-field="' + field +
+    '" value="' + esc(val === undefined || val === null ? '' : val) + '" placeholder="' + esc(ph === undefined || ph === null ? '' : ph) + '" aria-label="Set ' + (j + 1) + ' ' + field + '">';
+}
+
+function setRow(e, i, s, j, prev) {
+  var p = prev || {};
+  var done = num(s.reps) !== null || num(s.seconds) !== null;
+  var cls = 'set-row ' + (e.type === 'weight' ? 'c3' : 'c2') + (done ? ' done' : '');
+  var h = '<div class="' + cls + '"><span class="n">' + (j + 1) + '</span>';
+  if (e.type === 'weight') h += inputHtml(i, j, 'weight', s.weight, p.weight) + inputHtml(i, j, 'reps', s.reps, p.reps) + inputHtml(i, j, 'rpe', s.rpe, p.rpe);
+  else if (e.type === 'time') h += inputHtml(i, j, 'weight', s.weight, p.weight) + inputHtml(i, j, 'seconds', s.seconds, p.seconds);
+  else h += inputHtml(i, j, 'reps', s.reps, p.reps) + inputHtml(i, j, 'rpe', s.rpe, p.rpe);
+  return h + '</div>';
+}
+
+function renderSession() {
+  var s = active;
+  var h = '<div class="spread session-head"><h1 style="margin-bottom:6px">' + esc(s.workout) + '</h1></div>' +
+    '<div class="row" style="margin-bottom:6px"><label class="muted small" for="sdate">Date</label>' +
+    '<input id="sdate" type="date" data-session="date" value="' + esc(s.date) + '" style="max-width:170px"></div>' +
+    '<p class="muted small" style="margin:4px 2px 0">Gray numbers are last time\'s. Only sets with reps or seconds get saved. RPE 8 = 2 reps left in the tank.</p>';
+  var group = null;
+  s.entries.forEach(function (e, i) {
+    if (e.group && e.group !== group) { group = e.group; h += '<div class="group-label">' + esc(group) + '</div>'; }
+    var last = lastTime(e.exercise, s.id);
+    var hint = progressionHint(e, last);
+    h += '<div class="card"><div class="spread"><div><div class="ex-title">' + esc(e.exercise) + '</div>' +
+      '<div class="ex-meta"><span class="chip">' + esc(e.category) + '</span> ' +
+      esc((e.target ? e.sets.length + ' × ' + e.target : '') + (e.perSide ? ' · each side' : '')) + '</div></div></div>';
+    if (e.progNotes) h += '<div class="ex-meta" style="margin-top:6px">' + esc(e.progNotes) + '</div>';
+    if (last) h += '<div class="last"><span class="muted">Last (' + esc(shortDate(last.date)) + '):</span> ' +
+      esc(last.rows.map(describeSet).join(', ')) + (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + '</div>';
+    h += '<div class="sets">' + setHeader(e.type);
+    e.sets.forEach(function (st, j) { h += setRow(e, i, st, j, last && last.rows[j]); });
+    h += '</div><div class="ex-actions">' +
+      '<button class="link" data-action="addset" data-ex="' + i + '">+ Set</button>' +
+      (e.sets.length > 1 ? '<button class="link" data-action="delset" data-ex="' + i + '">− Set</button>' : '') +
+      (e.options.length > 1 ? '<button class="link" data-action="swap" data-ex="' + i + '">⇄ Swap to ' + esc(e.options[(e.opt + 1) % e.options.length].exercise) + '</button>' : '') +
+      '<button class="link" data-action="note" data-ex="' + i + '">' + (e.notes || e.showNote ? 'Note' : '+ Note') + '</button>' +
+      (e.custom ? '<button class="link danger" data-action="remove" data-ex="' + i + '">Remove</button>' : '') + '</div>' +
+      (e.notes || e.showNote ? '<textarea data-ex="' + i + '" data-field="notes" placeholder="How did it feel? Form cues, pain, swaps…">' + esc(e.notes) + '</textarea>' : '') +
+      '</div>';
+  });
+  h += addingExercise ? addExerciseForm() : '<button class="block" data-action="addex">+ Add exercise</button>';
+  h += '<div class="sticky-actions"><button class="danger" data-action="discard">' + (confirmDelete === 'session' ? 'Tap again to discard' : 'Discard') + '</button>' +
+    '<button class="primary" data-action="finish">Finish &amp; save</button></div>';
+  return h;
+}
+
+function addExerciseForm() {
+  var names = {};
+  DATA.programs.forEach(function (p) { names[p.exercise] = 1; });
+  Object.keys(IDX.byEx).forEach(function (k) { names[IDX.byEx[k].name] = 1; });
+  var cats = ['Squat', 'Hinge', 'Single Leg', 'Push', 'Pull', 'Shoulders', 'Arms', 'Core', 'Glutes', 'Power', 'Conditioning', 'Other'];
+  return '<div class="card"><b>Add exercise</b>' +
+    '<input id="nx-name" list="nx-list" placeholder="Exercise name" style="margin-top:8px" autocomplete="off">' +
+    '<datalist id="nx-list">' + Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>' +
+    '<div class="row" style="margin-top:8px"><select id="nx-cat">' + cats.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select>' +
+    '<select id="nx-type"><option value="weight">Weight × reps</option><option value="bodyweight">Bodyweight reps</option><option value="time">Timed</option></select></div>' +
+    '<label class="row small muted" style="margin-top:8px"><input type="checkbox" id="nx-side" style="width:auto"> Each side</label>' +
+    '<div class="row" style="margin-top:10px"><button data-action="addex-cancel">Cancel</button><button class="primary" data-action="addex-ok" style="flex:1">Add</button></div></div>';
+}
+
+function renderHistory() {
+  var h = '<h1>History</h1>';
+  if (!IDX.sessions.length) return h + '<div class="empty">No workouts logged yet.</div>';
+  IDX.sessions.forEach(function (s) {
+    var exs = [], byName = {};
+    s.rows.forEach(function (r) { if (!byName[r.exercise]) { byName[r.exercise] = []; exs.push(r.exercise); } byName[r.exercise].push(r); });
+    var open = openSessions[s.id];
+    h += '<div class="card"><div class="spread" data-action="toggle" data-id="' + esc(s.id) + '" style="cursor:pointer"><div><b>' + esc(s.workout) + '</b>' +
+      '<div class="muted small">' + esc(longDate(s.date)) + ' · ' + exs.length + ' exercises · ' + s.rows.length + ' sets</div></div><span class="muted">' + (open ? '▴' : '▾') + '</span></div>';
+    if (open) {
+      h += '<div class="hist-sets">';
+      exs.forEach(function (n) {
+        var rows = byName[n], note = rows.filter(function (r) { return r.notes; }).map(function (r) { return r.notes; }).join(' ');
+        var ex = IDX.byEx[key(n)], pr = ex && ex.hist.some(function (x) { return x.sessionId === s.id && x.pr; });
+        h += '<div><b>' + esc(n) + '</b>' + (pr ? ' <span class="chip">PR</span>' : '') + '<br><span class="muted">' + esc(rows.map(describeSet).join(', ')) + '</span>' +
+          (note ? '<br><span class="small">' + esc(note) + '</span>' : '') + '</div>';
+      });
+      h += '</div><div style="text-align:right"><button class="link danger" data-action="delsession" data-id="' + esc(s.id) + '">' +
+        (confirmDelete === s.id ? 'Tap again to delete' : 'Delete session') + '</button></div>';
+    }
+    h += '</div>';
+  });
+  return h;
+}
+
+/* ======================= stats ======================= */
+var RANGES = [['4w', '4 wk', 28], ['12w', '12 wk', 84], ['1y', '1 yr', 365], ['all', 'All', null]];
+
+function statsSlice() {
+  var days = RANGES.filter(function (r) { return r[0] === range; })[0][2];
+  var cutoff = days ? ymd(addDays(new Date(), -days + 1)) : null;
+  var sessions = IDX.sessions.filter(function (s) { return !cutoff || s.date >= cutoff; });
+  return { cutoff: cutoff, sessions: sessions };
+}
+
+function weeklyStreak() {
+  var weeks = {};
+  IDX.sessions.forEach(function (s) { weeks[ymd(weekStart(parseYmd(s.date)))] = 1; });
+  var w = weekStart(new Date()), n = 0;
+  if (!weeks[ymd(w)]) w = addDays(w, -7); // this week not done yet doesn't break the streak
+  while (weeks[ymd(w)]) { n++; w = addDays(w, -7); }
+  return n;
+}
+
+function renderStats() {
+  var h = '<h1>Stats</h1><div class="filters" role="group" aria-label="Date range">' + RANGES.map(function (r) {
+    return '<button data-action="range" data-range="' + r[0] + '" aria-pressed="' + (range === r[0]) + '">' + r[1] + '</button>';
+  }).join('') + '</div>';
+  if (!IDX.sessions.length) return h + '<div class="empty">Log your first workout and your stats will show up here.</div>';
+
+  var sl = statsSlice();
+  var sets = 0, ids = {};
+  sl.sessions.forEach(function (s) { sets += s.rows.length; ids[s.id] = 1; });
+  var prs = [];
+  Object.keys(IDX.byEx).forEach(function (k) {
+    IDX.byEx[k].hist.forEach(function (x) { if (x.pr && ids[x.sessionId]) prs.push({ ex: IDX.byEx[k], h: x }); });
+  });
+  prs.sort(function (a, b) { return a.h.date < b.h.date ? 1 : -1; });
+
+  var first = sl.sessions.length ? sl.sessions[sl.sessions.length - 1].date : today();
+  var weeksSpan = Math.max(1, Math.round((weekStart(new Date()) - weekStart(parseYmd(sl.cutoff || first))) / 6048e5) + 1);
+  h += '<div class="tiles">' +
+    tile('Workouts', sl.sessions.length, (sl.sessions.length / weeksSpan).toFixed(1) + ' per week') +
+    tile('Weekly streak', weeklyStreak(), 'weeks in a row') +
+    tile('Sets logged', sets.toLocaleString(), '') +
+    tile('Personal records', prs.length, 'times an exercise beat its best') + '</div>';
+
+  h += '<h2>Workouts per week</h2><div class="card"><div id="weekly"></div></div>';
+
+  // progress chart
+  var exKeys = Object.keys(IDX.byEx).filter(function (k) { return IDX.byEx[k].hist.some(function (x) { return x.best !== null; }); });
+  exKeys.sort(function (a, b) { return IDX.byEx[b].hist.length - IDX.byEx[a].hist.length || (IDX.byEx[a].name < IDX.byEx[b].name ? -1 : 1); });
+  if (!progressEx || !IDX.byEx[progressEx]) progressEx = exKeys[0];
+  var px = IDX.byEx[progressEx];
+  h += '<h2>Progress</h2><div class="card"><select data-action="progressEx">' + exKeys.map(function (k) {
+    return '<option value="' + esc(k) + '"' + (k === progressEx ? ' selected' : '') + '>' + esc(IDX.byEx[k].name) + '</option>';
+  }).join('') + '</select><div class="muted small" style="margin:8px 0 4px">' + esc(METRIC[px.type]) +
+    (px.type === 'weight' ? ' (' + esc(DATA.unit) + ') — estimated from your best set each session, counting RPE' : '') + '</div><div id="progress"></div>' +
+    '<details><summary>Show as table</summary><table><tr><th>Date</th><th>Best set</th><th class="num">' + (px.type === 'weight' ? 'Est. 1RM' : 'Score') + '</th></tr>' +
+    progressPoints(px, sl.cutoff).slice().reverse().map(function (p) {
+      return '<tr><td>' + esc(shortDate(p.date)) + (p.pr ? ' <span class="chip">PR</span>' : '') + '</td><td>' + esc(describeSet(p.row)) + '</td><td class="num">' + fmtNum(p.y) + '</td></tr>';
+    }).join('') + '</table></details></div>';
+
+  // movement pattern balance
+  var cat = {}, exCount = {};
+  sl.sessions.forEach(function (s) { s.rows.forEach(function (r) { cat[r.category] = (cat[r.category] || 0) + 1; exCount[r.exercise] = (exCount[r.exercise] || 0) + 1; }); });
+  var cats = Object.keys(cat).sort(function (a, b) { return cat[b] - cat[a]; });
+  var maxC = cat[cats[0]] || 1;
+  h += '<h2>Sets by movement</h2><div class="card bars">' + cats.map(function (c) {
+    return '<div class="b-row"><span>' + esc(c) + '</span><span class="b-track"><span class="b-fill" style="width:' + (cat[c] / maxC * 80) + '%"></span><span class="b-val">' +
+      cat[c] + ' · ' + Math.round(cat[c] / sets * 100) + '%</span></span></div>';
+  }).join('') + '<div class="muted small" style="margin-top:8px">Watch for gaps: e.g. lots of Push but little Pull.</div></div>';
+
+  var top = Object.keys(exCount).sort(function (a, b) { return exCount[b] - exCount[a]; }).slice(0, 10);
+  h += '<h2>Most-trained exercises</h2><div class="card"><table><tr><th>Exercise</th><th class="num">Sets</th></tr>' +
+    top.map(function (n) { return '<tr><td>' + esc(n) + '</td><td class="num">' + exCount[n] + '</td></tr>'; }).join('') + '</table></div>';
+
+  if (prs.length) {
+    h += '<h2>Recent PRs</h2><div class="card"><table><tr><th>Date</th><th>Exercise</th><th>Set</th></tr>' +
+      prs.slice(0, 10).map(function (p) { return '<tr><td class="nowrap">' + esc(shortDate(p.h.date)) + '</td><td>' + esc(p.ex.name) + '</td><td class="nowrap">' + esc(describeSet(p.h.bestRow)) + '</td></tr>'; }).join('') + '</table></div>';
+  }
+  return h;
+}
+
+function tile(label, value, sub) {
+  return '<div class="tile"><div class="label">' + esc(label) + '</div><div class="value">' + esc(value) + '</div><div class="sub">' + esc(sub) + '</div></div>';
+}
+
+function progressPoints(ex, cutoff) {
+  return ex.hist.filter(function (x) { return x.best !== null && (!cutoff || x.date >= cutoff); })
+    .map(function (x) { return { date: x.date, y: x.best, row: x.bestRow, pr: x.pr }; });
+}
+
+function weeklyData() {
+  var sl = statsSlice();
+  var start = weekStart(parseYmd(sl.cutoff || (IDX.sessions.length ? IDX.sessions[IDX.sessions.length - 1].date : today())));
+  var end = weekStart(new Date()), counts = {}, out = [];
+  sl.sessions.forEach(function (s) { var k = ymd(weekStart(parseYmd(s.date))); counts[k] = (counts[k] || 0) + 1; });
+  for (var w = start; w <= end; w = addDays(w, 7)) out.push({ label: shortDate(ymd(w)), value: counts[ymd(w)] || 0 });
+  return out;
+}
+
+/* ---- SVG charts (hand-rolled: no external libraries to load at the gym) ---- */
+function niceMax(v) {
+  if (v <= 0) return 1;
+  var p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+function svgEl(w, hgt, inner) { return '<svg class="chart" width="' + w + '" height="' + hgt + '" viewBox="0 0 ' + w + ' ' + hgt + '">' + inner + '</svg>'; }
+
+function columnChart(el, data) {
+  var W = el.clientWidth || 320, H = 150, L = 24, B = 20, T = 8;
+  var max = Math.max(niceMax(Math.max.apply(null, data.map(function (d) { return d.value; }))), 2);
+  var step = (W - L) / data.length, bw = Math.min(24, Math.max(2, step - 2));
+  var y = function (v) { return T + (H - T - B) * (1 - v / max); };
+  var g = '';
+  for (var t = 0; t <= max; t += max / 2) g += '<line class="grid" x1="' + L + '" x2="' + W + '" y1="' + y(t) + '" y2="' + y(t) + '"/><text x="' + (L - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + fmtNum(t) + '</text>';
+  var labelEvery = Math.ceil(data.length / 6);
+  data.forEach(function (d, i) {
+    var x = L + step * i + (step - bw) / 2, top = y(d.value), hgt = H - B - top;
+    if (d.value > 0) g += '<path class="col" data-i="' + i + '" d="M' + x + ',' + (H - B) + 'V' + (top + Math.min(4, hgt)) + 'q0,-' + Math.min(4, hgt) + ' ' + Math.min(4, bw / 2) + ',-' + Math.min(4, hgt) +
+      'H' + (x + bw - Math.min(4, bw / 2)) + 'q' + Math.min(4, bw / 2) + ',0 ' + Math.min(4, bw / 2) + ',' + Math.min(4, hgt) + 'V' + (H - B) + 'Z"/>';
+    if ((data.length - 1 - i) % labelEvery === 0) g += '<text x="' + (x + bw / 2) + '" y="' + (H - 5) + '" text-anchor="middle">' + esc(d.label) + '</text>';
+    g += '<rect class="hit" x="' + (L + step * i) + '" y="' + T + '" width="' + step + '" height="' + (H - T) + '" data-tip-v="' + esc(d.value + (d.value === 1 ? ' workout' : ' workouts')) + '" data-tip-l="' + esc('Week of ' + d.label) + '" data-col="' + i + '"/>';
+  });
+  el.innerHTML = svgEl(W, H, g);
+}
+
+function lineChart(el, pts, unit) {
+  if (!pts.length) { el.innerHTML = '<div class="empty">No data in this range.</div>'; return; }
+  var W = el.clientWidth || 320, H = 180, L = 36, R = 44, B = 20, T = 10;
+  var ys = pts.map(function (p) { return p.y; });
+  var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
+  var pad = Math.max((hi - lo) * 0.15, hi * 0.05, 1);
+  var span = niceMax((hi - lo) + 2 * pad) / 4;
+  var y0 = Math.floor((lo - pad) / span) * span, y1 = Math.ceil((hi + pad) / span) * span;
+  if (y0 < 0) y0 = 0;
+  var t0 = parseYmd(pts[0].date).getTime(), t1 = parseYmd(pts[pts.length - 1].date).getTime();
+  var x = function (d) { return pts.length === 1 ? (L + W - R) / 2 : L + (W - L - R) * (parseYmd(d).getTime() - t0) / (t1 - t0); };
+  var y = function (v) { return T + (H - T - B) * (1 - (v - y0) / (y1 - y0)); };
+  var g = '';
+  for (var t = y0; t <= y1 + 1e-9; t += span) g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(t) + '" y2="' + y(t) + '"/><text x="' + (L - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + fmtNum(t) + '</text>';
+  g += '<text x="' + L + '" y="' + (H - 4) + '">' + esc(shortDate(pts[0].date)) + '</text>';
+  if (pts.length > 1) g += '<text x="' + (W - R) + '" y="' + (H - 4) + '" text-anchor="end">' + esc(shortDate(pts[pts.length - 1].date)) + '</text>';
+  var d = pts.map(function (p, i) { return (i ? 'L' : 'M') + x(p.date).toFixed(1) + ',' + y(p.y).toFixed(1); }).join('');
+  if (pts.length > 1) g += '<path class="area" d="' + d + 'L' + x(pts[pts.length - 1].date) + ',' + (H - B) + 'L' + x(pts[0].date) + ',' + (H - B) + 'Z"/>';
+  g += '<path class="line" d="' + d + '"/>';
+  g += '<line class="xhair" id="xhair" y1="' + T + '" y2="' + (H - B) + '" style="display:none"/>';
+  // markers only where they mean something: PRs and the latest point
+  pts.forEach(function (p, i) { if (p.pr || i === pts.length - 1) g += '<circle class="dot" r="4.5" cx="' + x(p.date) + '" cy="' + y(p.y) + '"/>'; });
+  var lp = pts[pts.length - 1];
+  g += '<text class="endlabel" x="' + (x(lp.date) + 8) + '" y="' + (y(lp.y) + 4) + '">' + fmtNum(lp.y) + '</text>';
+  // nearest-point hit bands across the full width (crosshair snaps to the date)
+  pts.forEach(function (p, i) {
+    var a = i ? (x(pts[i - 1].date) + x(p.date)) / 2 : L, b = i < pts.length - 1 ? (x(p.date) + x(pts[i + 1].date)) / 2 : W - R + 10;
+    g += '<rect class="hit" x="' + a + '" y="' + T + '" width="' + Math.max(1, b - a) + '" height="' + (H - T - B) + '" data-x="' + x(p.date) +
+      '" data-tip-v="' + esc(fmtNum(p.y) + (unit ? ' ' + unit : '')) + '" data-tip-l="' + esc(shortDate(p.date) + ' · ' + describeSet(p.row) + (p.pr ? ' · PR' : '')) + '"/>';
+  });
+  el.innerHTML = svgEl(W, H, g);
+}
+
+function bindCharts() {
+  var wk = document.getElementById('weekly');
+  if (wk) columnChart(wk, weeklyData());
+  var pr = document.getElementById('progress');
+  if (pr && progressEx) {
+    var ex = IDX.byEx[progressEx];
+    lineChart(pr, progressPoints(ex, statsSlice().cutoff), ex.type === 'weight' ? DATA.unit : ex.type === 'time' ? 'sec' : 'reps');
+  }
+}
+
+function showTip(target, evt) {
+  var tip = document.getElementById('tip');
+  tip.innerHTML = '';
+  var s = document.createElement('strong'); s.textContent = target.getAttribute('data-tip-v');
+  var l = document.createElement('span'); l.className = 'muted'; l.textContent = target.getAttribute('data-tip-l');
+  tip.appendChild(s); tip.appendChild(l); tip.style.display = 'block';
+  var px = evt.clientX, py = evt.clientY, w = tip.offsetWidth;
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, px - w / 2)) + 'px';
+  tip.style.top = Math.max(8, py - tip.offsetHeight - 14) + 'px';
+  document.querySelectorAll('.col.hover').forEach(function (c) { c.classList.remove('hover'); });
+  if (target.hasAttribute('data-col')) { var c = document.querySelector('.col[data-i="' + target.getAttribute('data-col') + '"]'); if (c) c.classList.add('hover'); }
+  var xh = target.ownerSVGElement && target.ownerSVGElement.querySelector('#xhair');
+  if (xh && target.hasAttribute('data-x')) { xh.setAttribute('x1', target.getAttribute('data-x')); xh.setAttribute('x2', target.getAttribute('data-x')); xh.style.display = ''; }
+}
+function hideTip() {
+  var tip = document.getElementById('tip'); if (tip) tip.style.display = 'none';
+  var xh = document.getElementById('xhair'); if (xh) xh.style.display = 'none';
+  document.querySelectorAll('.col.hover').forEach(function (c) { c.classList.remove('hover'); });
+}
+
+/* ======================= events ======================= */
+document.getElementById('nav').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  tab = b.dataset.tab; confirmDelete = null; render(); window.scrollTo(0, 0);
+});
+
+var app = document.getElementById('app');
+app.addEventListener('pointermove', function (e) { var t = e.target.closest && e.target.closest('.hit'); if (t) showTip(t, e); });
+app.addEventListener('pointerdown', function (e) { var t = e.target.closest && e.target.closest('.hit'); if (t) showTip(t, e); else hideTip(); });
+app.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') hideTip(); }); // touch: keep tip until next tap
+
+app.addEventListener('input', function (e) {
+  var t = e.target;
+  if (t.dataset.session === 'date' && active) { active.date = t.value || today(); persist(); return; }
+  if (!active || t.dataset.ex === undefined) return;
+  var entry = active.entries[+t.dataset.ex];
+  if (t.dataset.field === 'notes') { entry.notes = t.value; persist(); return; }
+  var j = +t.dataset.set, f = t.dataset.field;
+  entry.sets[j][f] = t.value;
+  // Carry a new weight down to later sets that are still empty (they only count once reps are entered).
+  if (f === 'weight' && t.value !== '') {
+    for (var k = j + 1; k < entry.sets.length; k++) {
+      if (entry.sets[k].weight === undefined || entry.sets[k].weight === '' || entry.sets[k].autoW) {
+        entry.sets[k].weight = t.value; entry.sets[k].autoW = true;
+        var inp = app.querySelector('input[data-ex="' + t.dataset.ex + '"][data-set="' + k + '"][data-field="weight"]');
+        if (inp) inp.value = t.value;
+      }
+    }
+  }
+  if (f === 'weight') delete entry.sets[j].autoW;
+  var row = t.closest('.set-row');
+  if (row) row.classList.toggle('done', num(entry.sets[j].reps) !== null || num(entry.sets[j].seconds) !== null);
+  persist();
+});
+
+app.addEventListener('change', function (e) {
+  if (e.target.dataset.action === 'progressEx') { progressEx = e.target.value; store('wl.progressEx', null, progressEx); render(); }
+});
+
+app.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-action]'); if (!b || b.tagName === 'SELECT') return;
+  var a = b.dataset.action, i = b.dataset.ex !== undefined ? +b.dataset.ex : null;
+  if (a !== 'discard' && a !== 'delsession') confirmDelete = null;
+  switch (a) {
+    case 'start': startSession(b.dataset.name); break;
+    case 'addset': active.entries[i].sets.push({}); persist(); render(); break;
+    case 'delset': active.entries[i].sets.pop(); persist(); render(); break;
+    case 'swap': swapEntry(i); break;
+    case 'note': active.entries[i].showNote = true; render(); var ta = app.querySelector('textarea[data-ex="' + i + '"]'); if (ta) ta.focus(); break;
+    case 'remove': active.entries.splice(i, 1); persist(); render(); break;
+    case 'addex': addingExercise = true; render(); document.getElementById('nx-name').focus(); break;
+    case 'addex-cancel': addingExercise = false; render(); break;
+    case 'addex-ok': {
+      var name = document.getElementById('nx-name').value.trim();
+      if (!name) { toast('Type an exercise name'); return; }
+      var known = IDX.byEx[key(name)] || DATA.programs.filter(function (p) { return key(p.exercise) === key(name); })[0];
+      var p = {
+        exercise: known ? (known.name || known.exercise) : name,
+        category: document.getElementById('nx-cat').value, type: document.getElementById('nx-type').value,
+        perSide: document.getElementById('nx-side').checked, sets: 3, target: '', notes: '', group: 'Added'
+      };
+      if (known && !document.getElementById('nx-cat').dataset.touched) { p.category = known.category; p.type = known.type; }
+      var en = programEntry(p); en.custom = true;
+      active.entries.push(en); addingExercise = false; persist(); render(); break;
+    }
+    case 'discard':
+      if (confirmDelete !== 'session') { confirmDelete = 'session'; render(); return; }
+      active = null; confirmDelete = null; addingExercise = false; persist(); render(); break;
+    case 'finish': finishSession(); break;
+    case 'retry': syncPending(); render(); break;
+    case 'toggle': openSessions[b.dataset.id] = !openSessions[b.dataset.id]; render(); break;
+    case 'delsession':
+      if (confirmDelete !== b.dataset.id) { confirmDelete = b.dataset.id; render(); return; }
+      confirmDelete = null;
+      api('deleteSession', b.dataset.id).then(function () { toast('Deleted'); return refresh(); }, function (err) { toast('Delete failed: ' + (err && err.message || err)); });
+      break;
+    case 'range': range = b.dataset.range; store('wl.range', null, range); render(); break;
+  }
+});
+document.addEventListener('change', function (e) { if (e.target.id === 'nx-cat') e.target.dataset.touched = '1'; });
+
+var resizeTimer;
+window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { if (tab === 'stats' && DATA) bindCharts(); }, 150); });
+
+/* ======================= boot ======================= */
+function refresh() {
+  return api('getData').then(function (d) { DATA = d; buildIndex(); render(); }, function (err) {
+    document.getElementById('app').innerHTML = pendingBanner() + '<div class="card"><b>Couldn\'t reach Google Sheets.</b><p class="muted small">' + esc(err && err.message || err) +
+      '</p><button class="primary" onclick="refresh()">Try again</button></div>' + (active ? '<p class="small">Your in-progress workout is safe on this phone.</p>' : '');
+  });
+}
+render();
+refresh().then(syncPending);
+</script>
+</body>
+</html>

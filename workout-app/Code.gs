@@ -1,0 +1,221 @@
+/**
+ * Workout Log — Google Apps Script backend.
+ *
+ * Lives inside a Google Sheet (Extensions → Apps Script). The sheet is the
+ * database:
+ *   Programs — one row per exercise in each workout. Edit this tab to add or
+ *              change workouts; the app picks changes up on next load.
+ *   Log      — one row per logged set. Never edited by the app except when you
+ *              delete a whole session from the History screen.
+ *
+ * Run setup() once from the editor, then Deploy → New deployment → Web app.
+ */
+
+var UNIT = 'lb';
+
+var PROGRAM_HEADERS = ['Workout', 'Group', 'Exercise', 'Category', 'Type', 'Sets',
+  'Target', 'Per Side', 'Notes', 'Alternative For'];
+
+var LOG_HEADERS = ['Date', 'Session ID', 'Workout', 'Exercise', 'Category', 'Type',
+  'Set', 'Reps', 'Weight', 'Seconds', 'RPE', 'Per Side', 'Notes', 'Logged At'];
+
+// Type: weight = load × reps (+RPE) · bodyweight = reps (+RPE) · time = seconds (+optional load)
+var SEED_PROGRAMS = [
+  // Workout, Group, Exercise, Category, Type, Sets, Target, Per Side, Notes, Alternative For
+  ['Gym Day', 'Prep (superset OK)', 'Side Plank Hip Dips (elbow plank)', 'Core', 'bodyweight', 2, '6-8', 'Yes', 'When it gets easy, elevate your feet more', ''],
+  ['Gym Day', 'Prep (superset OK)', 'Scap Pullups', 'Pull', 'bodyweight', 2, '6-8', '', '', ''],
+  ['Gym Day', 'Main', 'Seated Lat Pull', 'Pull', 'weight', 3, '6-8 @ RPE 8', '', '', ''],
+  ['Gym Day', 'Main', 'Heels Elevated Goblet Squat', 'Squat', 'weight', 4, '6-8 @ RPE 8', '', '2 sec down, 1 sec pause at bottom, fast up', ''],
+  ['Gym Day', 'Main', '2 Dumbbell Push Press', 'Push', 'weight', 3, '8-10', '', 'Weight = per dumbbell', ''],
+  ['Gym Day', 'Main', 'Single Leg RDL Stagger Stance with Rotation', 'Hinge', 'weight', 3, '8-10 @ RPE 8', '', '', ''],
+  ['Gym Day', 'Superset', 'Seated Rear Delt Fly', 'Shoulders', 'weight', 3, '12', '', '', ''],
+  ['Gym Day', 'Superset', 'Seated DB Front Raise', 'Shoulders', 'weight', 3, '12', '', '', ''],
+
+  ['Gym or Coop Day', 'Prep (superset OK)', 'Glute Bridge Walkouts', 'Glutes', 'time', 2, '30s', '', 'Start with bodyweight', ''],
+  ['Gym or Coop Day', 'Prep (superset OK)', 'Med Ball Overhead Slam + Chest Slam', 'Power', 'time', 2, '30s', '', '', ''],
+  ['Gym or Coop Day', 'Prep (superset OK)', 'Dead Start Pushups', 'Push', 'bodyweight', 2, 'AMAP', '', 'Coop swap for med ball slams', 'Med Ball Overhead Slam + Chest Slam'],
+  ['Gym or Coop Day', 'Main', 'Sumo Deadlift', 'Hinge', 'weight', 5, '3 @ RPE 6→8', '', 'Work up from RPE 6 to RPE 8 (last reps much slower, 1-2 left if you really fought)', ''],
+  ['Gym or Coop Day', 'Main', 'DB Bench Press Single-Single-Double', 'Push', 'weight', 3, '6-8', '', 'R-L-both = 1 rep. Weight = per dumbbell', ''],
+  ['Gym or Coop Day', 'Main', '2 DB Front Foot Elevated Split Squat', 'Single Leg', 'weight', 3, '10-12', 'Yes', '3 sec lowering. Weight = per dumbbell', ''],
+  ['Gym or Coop Day', 'Main', 'Single Arm Row Supine Grip', 'Pull', 'weight', 3, '10-12', 'Yes', '', ''],
+  ['Gym or Coop Day', 'Superset (15-30s rest)', '2 DB Biceps Curl', 'Arms', 'weight', 3, '12', '', '2-4 sets. Weight you could do 15 with', ''],
+  ['Gym or Coop Day', 'Superset (15-30s rest)', 'Skull Crushers', 'Arms', 'weight', 3, '12', '', '2-4 sets. Weight you could do 15 with', '']
+];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Workout Log')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    .addMetaTag('apple-mobile-web-app-capable', 'yes');
+}
+
+/** Run once from the editor. Safe to re-run: never overwrites existing data. */
+function setup() {
+  ensureSheets_();
+}
+
+function ensureSheets_() {
+  var ss = SpreadsheetApp.getActive();
+  var programs = ss.getSheetByName('Programs');
+  if (!programs) {
+    programs = ss.insertSheet('Programs');
+    writeHeader_(programs, PROGRAM_HEADERS);
+    programs.getRange(2, 1, SEED_PROGRAMS.length, PROGRAM_HEADERS.length).setValues(SEED_PROGRAMS);
+  }
+  var log = ss.getSheetByName('Log');
+  if (!log) {
+    log = ss.insertSheet('Log');
+    writeHeader_(log, LOG_HEADERS);
+  }
+  return { programs: programs, log: log };
+}
+
+function writeHeader_(sheet, headers) {
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+}
+
+/** Everything the app needs in one round trip. */
+function getData() {
+  var sheets = ensureSheets_();
+  var tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+
+  var programs = readTable_(sheets.programs).map(function (r) {
+    return {
+      workout: str_(r['Workout']),
+      group: str_(r['Group']),
+      exercise: str_(r['Exercise']),
+      category: str_(r['Category']) || 'Other',
+      type: normType_(r['Type']),
+      sets: Math.max(1, Math.min(10, parseInt(r['Sets'], 10) || 3)),
+      target: str_(r['Target']),
+      perSide: yes_(r['Per Side']),
+      notes: str_(r['Notes']),
+      altFor: str_(r['Alternative For'])
+    };
+  }).filter(function (p) { return p.workout && p.exercise; });
+
+  var log = readTable_(sheets.log).map(function (r) {
+    return {
+      date: fmtDate_(r['Date'], tz, 'yyyy-MM-dd'),
+      sessionId: str_(r['Session ID']),
+      workout: str_(r['Workout']),
+      exercise: str_(r['Exercise']),
+      category: str_(r['Category']) || 'Other',
+      type: normType_(r['Type']),
+      set: num_(r['Set']),
+      reps: num_(r['Reps']),
+      weight: num_(r['Weight']),
+      seconds: num_(r['Seconds']),
+      rpe: num_(r['RPE']),
+      perSide: yes_(r['Per Side']),
+      notes: str_(r['Notes']),
+      loggedAt: fmtDate_(r['Logged At'], tz, 'yyyy-MM-dd HH:mm')
+    };
+  }).filter(function (r) { return r.date && r.exercise; });
+
+  return { unit: UNIT, programs: programs, log: log };
+}
+
+/**
+ * Append one finished session. Idempotent on session.id so a retried upload
+ * (flaky gym signal) never double-logs.
+ */
+function saveSession(session) {
+  if (!session || !session.id || !/^\d{4}-\d{2}-\d{2}$/.test(session.date)) {
+    throw new Error('Invalid session');
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = ensureSheets_().log;
+    if (findRows_(sheet, session.id).length) return { ok: true, duplicate: true, rows: 0 };
+
+    var now = new Date();
+    var rows = [];
+    (session.entries || []).forEach(function (e) {
+      var setNo = 0;
+      (e.sets || []).forEach(function (s) {
+        var reps = num_(s.reps), seconds = num_(s.seconds);
+        if (reps === null && seconds === null) return; // unlogged set
+        setNo++;
+        rows.push([
+          session.date, session.id, str_(session.workout), str_(e.exercise),
+          str_(e.category) || 'Other', normType_(e.type), setNo,
+          blank_(reps), blank_(num_(s.weight)), blank_(seconds), blank_(num_(s.rpe)),
+          e.perSide ? 'Yes' : '', setNo === 1 ? str_(e.notes) : '', now
+        ]);
+      });
+    });
+    if (!rows.length) throw new Error('No sets to save');
+    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, LOG_HEADERS.length).setValues(rows);
+    return { ok: true, rows: rows.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteSession(sessionId) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = ensureSheets_().log;
+    var rows = findRows_(sheet, String(sessionId));
+    // Delete contiguous runs bottom-up so earlier row numbers stay valid.
+    for (var i = rows.length - 1; i >= 0;) {
+      var end = rows[i], start = end;
+      while (i > 0 && rows[i - 1] === start - 1) { i--; start--; }
+      sheet.deleteRows(start, end - start + 1);
+      i--;
+    }
+    return { ok: true, rows: rows.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------- helpers ---------- */
+
+function findRows_(sheet, sessionId) {
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  var col = LOG_HEADERS.indexOf('Session ID') + 1;
+  var ids = sheet.getRange(2, col, last - 1, 1).getValues();
+  var out = [];
+  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === sessionId) out.push(i + 2);
+  return out;
+}
+
+function readTable_(sheet) {
+  var values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+  var headers = values[0].map(function (h) { return String(h).trim(); });
+  return values.slice(1).filter(function (row) {
+    return row.some(function (c) { return c !== '' && c !== null; });
+  }).map(function (row) {
+    var o = {};
+    headers.forEach(function (h, i) { o[h] = row[i]; });
+    return o;
+  });
+}
+
+function fmtDate_(v, tz, pattern) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz, pattern);
+  return str_(v);
+}
+
+function normType_(v) {
+  var t = str_(v).toLowerCase();
+  if (t.indexOf('time') === 0 || t === 'seconds') return 'time';
+  if (t.indexOf('body') === 0 || t === 'bw' || t === 'reps') return 'bodyweight';
+  return 'weight';
+}
+
+function str_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
+function yes_(v) { return v === true || /^(y|yes|true|x|1)$/i.test(str_(v)); }
+function blank_(v) { return v === null ? '' : v; }
+function num_(v) {
+  if (v === '' || v === null || v === undefined) return null;
+  var n = Number(v);
+  return isFinite(n) ? n : null;
+}

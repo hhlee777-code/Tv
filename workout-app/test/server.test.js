@@ -1,0 +1,42 @@
+// node workout-app/test/server.test.js — exercises Code.gs against the fake Sheets.
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const ctx = { console, Date, Math, JSON, Number, String, isFinite, parseInt, Error, Object, Array };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, 'fake-gas.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8'), ctx);
+const rt = v => JSON.parse(JSON.stringify(v)); // google.script.run serializes like JSON
+
+ctx.setup(); ctx.setup(); // idempotent
+let d = rt(ctx.getData());
+assert.strictEqual(d.programs.length, 17);
+assert.deepStrictEqual([...new Set(d.programs.map(p => p.workout))], ['Gym Day', 'Gym or Coop Day']);
+assert.strictEqual(d.programs.find(p => p.exercise === 'Dead Start Pushups').altFor, 'Med Ball Overhead Slam + Chest Slam');
+assert.strictEqual(d.programs.find(p => p.exercise === 'Glute Bridge Walkouts').type, 'time');
+assert.strictEqual(d.log.length, 0);
+
+const session = { id: 'S1', date: '2026-12-01', workout: 'Gym Day', entries: [
+  { exercise: 'Seated Lat Pull', category: 'Pull', type: 'weight', notes: 'felt good', sets: [{ reps: 8, weight: 100, rpe: 8 }, { reps: 7, weight: 100, rpe: 8.5 }] },
+  { exercise: 'Side Plank Hip Dips (elbow plank)', category: 'Core', type: 'bodyweight', perSide: true, sets: [{ reps: 8 }, { weight: 5 }] }, // 2nd set has no reps → skipped
+  { exercise: 'Glute Bridge Walkouts', category: 'Glutes', type: 'time', sets: [{ seconds: 30 }] }
+] };
+assert.deepStrictEqual(rt(ctx.saveSession(session)), { ok: true, rows: 4 });
+assert.deepStrictEqual(rt(ctx.saveSession(session)), { ok: true, duplicate: true, rows: 0 }); // retry-safe
+ctx.saveSession({ id: 'S2', date: '2026-12-03', workout: 'Gym Day', entries: [{ exercise: 'Seated Lat Pull', category: 'Pull', type: 'weight', sets: [{ reps: 8, weight: 105 }] }] });
+
+d = rt(ctx.getData());
+assert.strictEqual(d.log.length, 5);
+const r0 = d.log[0];
+assert.strictEqual(r0.date, '2026-12-01');
+assert.strictEqual(r0.notes, 'felt good');
+assert.strictEqual(d.log[1].notes, '');
+assert.strictEqual(d.log[2].perSide, true);
+assert.strictEqual(d.log[3].seconds, 30); assert.strictEqual(d.log[3].reps, null);
+assert.ok(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(r0.loggedAt));
+
+assert.throws(() => ctx.saveSession({ id: 'S3', date: '2026-12-03', entries: [{ exercise: 'X', sets: [{}] }] }), /No sets/);
+assert.throws(() => ctx.saveSession({ id: 'S4', date: 'bad', entries: [] }), /Invalid/);
+
+assert.strictEqual(rt(ctx.deleteSession('S1')).rows, 4);
+d = rt(ctx.getData());
+assert.deepStrictEqual(d.log.map(r => r.sessionId), ['S2']);
+console.log('server tests passed');
