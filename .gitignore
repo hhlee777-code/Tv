@@ -1,3 +1,5 @@
 __pycache__/
 *.pyc
 workout-app/test/out/
+workout-app/.clasp.json
+workout-app/DEPLOYMENT.txt

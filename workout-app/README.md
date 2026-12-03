@@ -9,6 +9,8 @@ A phone web app for logging workouts. Every set you save goes into a Google Shee
 
 ## Setup (about 10 minutes, one time)
 
+**Easiest:** open this folder in Claude Code on your computer and tell it *"Read SETUP-WITH-CLAUDE-CODE.md and follow it."* It installs and deploys the app with `clasp`. You only sign in and flip one switch. The manual steps are below.
+
 `Code.gs` has a `SHEET_ID` setting. Leave it blank when the script is attached to the sheet (the steps below). If you put the code in a standalone Apps Script project instead, set it to the ID from the sheet's URL.
 
 1. Create a blank Google Sheet (sheets.new) and name it e.g. "Workout Log".
@@ -17,7 +19,7 @@ A phone web app for logging workouts. Every set you save goes into a Google Shee
 4. Click **+ → HTML**, name it `Index` (exactly), and paste in [`Index.html`](Index.html).
 5. Save. Choose `setup` in the function dropdown and click **Run**. Approve the permission prompt. It's your own script asking to edit your own sheet. If you see "Google hasn't verified this app", choose Advanced → Go to (project). This creates the **Programs** tab (both workouts pre-loaded) and the **Log** tab.
 6. **Deploy → New deployment → ⚙ Web app**. Set Execute as: **Me** and Who has access: **Only myself**. Click Deploy and copy the URL.
-7. On your phone, open the URL while signed in to the same Google account, then add it to your home screen (iPhone: Share → Add to Home Screen).
+7. On your Android phone, open the URL in Chrome while signed in to the same Google account, then tap **⋮ → Add to Home screen**.
 
 **After you change the code**, go to Deploy → Manage deployments → ✏️ → Version: **New version** → Deploy. Otherwise the URL keeps serving the old code. You don't need to redeploy after editing the *sheet*.
 
