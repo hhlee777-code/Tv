@@ -5,6 +5,8 @@ A phone web app for logging workouts. Every set you save goes into a Google Shee
 - **Workout**: pick a program, and each exercise shows its target, your coach's notes and what you did last time. You enter weight, reps and RPE (or seconds), and it suggests going heavier once you hit the top of a rep range. Coop swaps take one tap, and you can add one-off exercises.
 - **History**: every session, expandable, with PRs marked. You can delete a session you logged by mistake.
 - **Stats**: workouts per week, weekly streak, PRs, a progress chart per exercise (estimated 1-rep max that accounts for RPE, best reps for bodyweight moves, longest set for timed ones), sets by movement pattern and your most-trained exercises.
+- **RPE** unlocks only after a set's weight and reps are entered (reps alone for bodyweight moves). An RPE on an incomplete set is never saved.
+- **Timed sets** have a ▶ stopwatch. It beeps at the goal (e.g. 30s) and keeps counting until you pause it. The seconds box stays editable: typing in it while the timer runs stops the timer and keeps what you typed, and ▶ resumes from whatever is in the box. To restart from zero, clear the box. The timer keeps correct time if the screen locks or the page reloads.
 - **Bad gym signal**: an unfinished workout autosaves on the phone. If saving fails, the workout stays queued on the phone and you can retry. Retried uploads are never double-logged.
 
 ## Setup (about 10 minutes, one time)

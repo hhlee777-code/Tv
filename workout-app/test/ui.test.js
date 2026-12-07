@@ -48,6 +48,7 @@ html = html.replace('<main id="app">', inject + '<main id="app">');
     const ctx = await browser.newContext({ ...devices['iPhone 13'], colorScheme: scheme });
     await ctx.route('http://app.test/**', r => r.fulfill({ contentType: 'text/html', body: html }));
     const page = await ctx.newPage();
+    await page.clock.install();
     const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && errors.push(m.text()));
     await page.goto('http://app.test/');
     await page.waitForSelector('.pick');
@@ -63,12 +64,60 @@ html = html.replace('<main id="app">', inject + '<main id="app">');
     const sumo = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Sumo Deadlift' }) });
     await sumo.locator('input[data-field="weight"]').first().fill('185');
     assert.strictEqual(await sumo.locator('input[data-field="weight"]').nth(4).inputValue(), '185', 'weight carries down');
+    // RPE locked until weight AND reps are in
+    const rpe0 = sumo.locator('input[data-field="rpe"]').first();
+    assert.ok(await sumo.locator('input[data-field="rpe"]').nth(3).isDisabled(), 'RPE locked with weight only');
+    await sumo.locator('input[data-field="reps"]').first().fill('3');
+    assert.ok(await rpe0.isEnabled(), 'RPE unlocks with weight + reps');
+    await sumo.locator('input[data-field="reps"]').first().fill('');
+    assert.ok(await rpe0.isDisabled(), 'RPE relocks when reps cleared');
     for (let i = 0; i < 3; i++) { await sumo.locator('input[data-field="reps"]').nth(i).fill('3'); await sumo.locator('input[data-field="rpe"]').nth(i).fill(String(6 + i)); }
+    // bodyweight: reps alone unlock RPE
+    const push = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Dead Start Pushups' }) });
+    assert.ok(await push.locator('input[data-field="rpe"]').first().isDisabled());
+    await push.locator('input[data-field="reps"]').first().fill('12');
+    assert.ok(await push.locator('input[data-field="rpe"]').first().isEnabled(), 'bodyweight RPE unlocks with reps');
+    // a locked RPE is never saved: bench 70×7 @8, then weight cleared → saved as 7 reps, no RPE
+    const bench = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'DB Bench Press' }) });
+    await bench.locator('input[data-field="weight"]').first().fill('70');
+    await bench.locator('input[data-field="reps"]').first().fill('7');
+    await bench.locator('input[data-field="rpe"]').first().fill('8');
+    await bench.locator('input[data-field="weight"]').first().fill('');
+    assert.ok(await bench.locator('input[data-field="rpe"]').first().isDisabled());
+
+    // Timer on a timed exercise (target 30s)
+    const glute = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Glute Bridge Walkouts' }) });
+    const gSec = n => glute.locator('input[data-field="seconds"]').nth(n);
+    assert.ok(await glute.locator('text=Sec · goal 30').isVisible(), 'shows goal');
+    await glute.locator('.timer-btn').first().click();
+    assert.ok(await glute.locator('.set-row.running').count() === 1, 'timer running');
+    await page.clock.fastForward(31000);
+    await page.waitForFunction(() => document.querySelector('input[data-field="seconds"]').value >= 31);
+    assert.strictEqual(await glute.locator('.set-row.goal').count(), 1, 'goal reached state');
+    await glute.locator('.timer-btn').first().click();
+    const paused = +(await gSec(0).inputValue());
+    await page.clock.fastForward(5000);
+    assert.strictEqual(+(await gSec(0).inputValue()), paused, 'paused timer holds');
+    assert.ok(paused >= 31 && paused <= 33, 'counted ~31s, got ' + paused);
+    // typing over a running timer stops it and keeps the typed value
+    await glute.locator('.timer-btn').nth(1).click();
+    await page.clock.fastForward(4000);
+    await gSec(1).fill('25');
+    await page.clock.fastForward(4000);
+    assert.strictEqual(await gSec(1).inputValue(), '25', 'typed value wins');
+    assert.strictEqual(await glute.locator('.set-row.running').count(), 0);
+    // resume from the edited value, and survive a reload while running
+    await glute.locator('.timer-btn').nth(1).click();
+    await page.clock.fastForward(2000);
     if (scheme === 'light') await shot('2-session');
 
     // Reload mid-workout: in-progress session survives
     await page.reload(); await page.waitForSelector('.ex-title');
     assert.strictEqual(await sumo.locator('input[data-field="reps"]').nth(2).inputValue(), '3', 'autosave survived reload');
+    assert.ok(await rpe0.isEnabled() && await bench.locator('input[data-field="rpe"]').first().isDisabled(), 'RPE locks restored on reload');
+    await page.clock.fastForward(3000);
+    await page.waitForFunction(() => document.querySelectorAll('input[data-field="seconds"]')[1].value >= 30);
+    assert.strictEqual(await glute.locator('.set-row.running').count(), 1, 'timer still running after reload');
 
     // Offline finish → queued; back online → synced
     const before = await page.evaluate(() => __sheets.Log.rows.length);
@@ -79,9 +128,15 @@ html = html.replace('<main id="app">', inject + '<main id="app">');
     await page.click('[data-action="retry"]');
     await page.waitForFunction(() => !document.querySelector('.banner'));
     const after = await page.evaluate(() => __sheets.Log.rows.length);
-    assert.strictEqual(after - before, 3, 'three Sumo sets saved (empty sets skipped)');
-    const saved = await page.evaluate(() => __sheets.Log.rows.slice(-1)[0]);
-    assert.strictEqual(saved[3], 'Sumo Deadlift'); assert.strictEqual(saved[8], 185); assert.strictEqual(saved[10], 8);
+    const rows = await page.evaluate(n => __sheets.Log.rows.slice(-n), after - before);
+    const by = ex => rows.filter(r => r[3] === ex);
+    assert.strictEqual(by('Sumo Deadlift').length, 3, 'three Sumo sets saved (empty sets skipped)');
+    assert.deepStrictEqual(by('Sumo Deadlift').map(r => [r[8], r[7], r[10]]), [[185, 3, 6], [185, 3, 7], [185, 3, 8]]);
+    assert.deepStrictEqual(by('DB Bench Press Single-Single-Double').map(r => [r[8], r[7], r[10]]), [['', 7, '']], 'locked RPE not saved');
+    assert.deepStrictEqual(by('Dead Start Pushups').map(r => [r[7], r[10]]), [[12, '']]);
+    const gs = by('Glute Bridge Walkouts').map(r => r[9]);
+    assert.strictEqual(gs.length, 2); assert.strictEqual(gs[0], paused);
+    assert.ok(gs[1] >= 30 && gs[1] <= 32, 'running timer banked on finish, got ' + gs[1]);
 
     await page.click('nav [data-tab="history"]');
     await page.click('[data-action="toggle"] >> nth=0');

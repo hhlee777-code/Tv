@@ -61,6 +61,12 @@ textarea { min-height: 60px; resize: vertical; }
 .set-row.head { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
 .set-row input { text-align: center; padding: 10px 4px; }
 .set-row.done input { border-color: var(--good); }
+.set-row.ct { grid-template-columns: 28px 1fr 1fr 52px; }
+.set-row input:disabled { opacity: .35; }
+.timer-btn { padding: 9px 0; font-size: 16px; font-weight: 700; background: var(--accent); color: var(--on-accent); font-variant-numeric: tabular-nums; }
+.set-row.running .timer-btn { background: var(--surface-2); color: var(--text); }
+.set-row.running input[data-field="seconds"] { border-color: var(--accent); font-weight: 700; }
+.set-row.goal input[data-field="seconds"] { border-color: var(--good); color: var(--good); }
 .ex-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .session-head input { max-width: 170px; }
 .sticky-actions { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); display: flex; gap: 8px; margin-top: 16px; }
@@ -298,6 +304,13 @@ function swapEntry(i) {
   persist(); render();
 }
 
+// RPE only means something once the set itself is recorded.
+function rpeReady(type, st) {
+  if (type === 'weight') return num(st.weight) !== null && num(st.reps) !== null;
+  if (type === 'bodyweight') return num(st.reps) !== null;
+  return false;
+}
+
 function sessionPayload(s) {
   return {
     id: s.id, date: s.date, workout: s.workout,
@@ -305,13 +318,14 @@ function sessionPayload(s) {
       return {
         exercise: e.exercise, category: e.category, type: e.type, perSide: e.perSide, notes: e.notes,
         sets: e.sets.filter(function (x) { return num(x.reps) !== null || num(x.seconds) !== null; })
-          .map(function (x) { return { reps: num(x.reps), weight: num(x.weight), seconds: num(x.seconds), rpe: num(x.rpe) }; })
+          .map(function (x) { return { reps: num(x.reps), weight: num(x.weight), seconds: num(x.seconds), rpe: rpeReady(e.type, x) ? num(x.rpe) : null }; })
       };
     }).filter(function (e) { return e.sets.length; })
   };
 }
 
 function finishSession() {
+  stopTimer();
   var payload = sessionPayload(active);
   if (!payload.entries.length) { toast('Log at least one set first (reps or seconds).'); return; }
   pending.push(payload);
@@ -336,6 +350,73 @@ function syncPending() {
   });
 }
 
+/* ======================= set timer ======================= */
+// Stopwatch for timed sets. State lives in the saved session (start time + seconds
+// already banked), so it stays right through screen locks, tab switches and reloads.
+// It counts up past the goal (beeping once on reaching it); the seconds box stays editable.
+var tickTimer = null, audioCtx = null, wakeLock = null;
+
+function goalSeconds(e) {
+  var m = String(e.target || '').match(/(\d+)\s*(s|sec|secs|seconds)\b/i);
+  return m ? +m[1] : null;
+}
+function isRunning(i, j) { return !!(active && active.timer && active.timer.ex === i && active.timer.set === j); }
+function timerElapsed(t) { return t.base + Math.max(0, (Date.now() - t.startedAt) / 1000); }
+
+function startTimer(i, j) {
+  stopTimer();
+  var st = active.entries[i].sets[j];
+  active.timer = { ex: i, set: j, startedAt: Date.now(), base: num(st.seconds) || 0, beeped: false };
+  var goal = goalSeconds(active.entries[i]);
+  if (goal && active.timer.base >= goal) active.timer.beeped = true;
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }, function () {}); } catch (e) {}
+  persist(); render(); ensureTicking();
+}
+
+// Banks the elapsed time into the set and stops. Safe to call when nothing is running.
+function stopTimer() {
+  if (!active || !active.timer) return;
+  var t = active.timer, e = active.entries[t.ex];
+  if (e && e.sets[t.set]) e.sets[t.set].seconds = String(Math.floor(timerElapsed(t)));
+  active.timer = null;
+  if (wakeLock) { try { wakeLock.release(); } catch (e2) {} wakeLock = null; }
+  persist();
+}
+
+function ensureTicking() {
+  if (tickTimer) return;
+  tickTimer = setInterval(tick, 250);
+  tick();
+}
+
+function tick() {
+  if (!active || !active.timer) { clearInterval(tickTimer); tickTimer = null; return; }
+  var t = active.timer, e = active.entries[t.ex];
+  if (!e || !e.sets[t.set]) { active.timer = null; persist(); return; }
+  var secs = Math.floor(timerElapsed(t)), goal = goalSeconds(e);
+  var inp = app.querySelector('input[data-ex="' + t.ex + '"][data-set="' + t.set + '"][data-field="seconds"]');
+  if (inp && document.activeElement !== inp) inp.value = secs;
+  e.sets[t.set].seconds = String(secs);
+  var row = inp && inp.closest('.set-row');
+  if (row) { row.classList.add('done'); row.classList.toggle('goal', !!goal && secs >= goal); }
+  if (goal && secs >= goal && !t.beeped) { t.beeped = true; beep(); persist(); }
+}
+
+function beep() {
+  try {
+    if (!audioCtx) return;
+    [0, 0.25, 0.5].forEach(function (at) {
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + at;
+      o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+      o.start(t0); o.stop(t0 + 0.2);
+    });
+  } catch (e) {}
+  try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden && active && active.timer) tick(); });
+
 /* ======================= rendering ======================= */
 function render() {
   document.querySelectorAll('#nav button').forEach(function (b) {
@@ -349,6 +430,7 @@ function render() {
   else html += renderStats();
   document.getElementById('app').innerHTML = html;
   if (tab === 'stats' && DATA) bindCharts();
+  if (active && active.timer) ensureTicking();
 }
 
 function pendingBanner() {
@@ -371,25 +453,29 @@ function renderPicker() {
   return h;
 }
 
-function setHeader(type) {
+function setHeader(type, goal) {
   if (type === 'weight') return '<div class="set-row c3 head"><span class="n">Set</span><span>' + esc(DATA.unit) + '</span><span>Reps</span><span>RPE</span></div>';
-  if (type === 'time') return '<div class="set-row c2 head"><span class="n">Set</span><span>' + esc(DATA.unit) + ' (opt.)</span><span>Seconds</span></div>';
+  if (type === 'time') return '<div class="set-row ct head"><span class="n">Set</span><span>' + esc(DATA.unit) + ' (opt.)</span><span>Sec' + (goal ? ' · goal ' + goal : '') + '</span><span></span></div>';
   return '<div class="set-row c2 head"><span class="n">Set</span><span>Reps</span><span>RPE</span></div>';
 }
 
-function inputHtml(i, j, field, val, ph) {
-  return '<input type="number" inputmode="decimal" step="any" min="0" data-ex="' + i + '" data-set="' + j + '" data-field="' + field +
+function inputHtml(i, j, field, val, ph, disabled) {
+  return '<input type="number" inputmode="decimal" step="any" min="0"' + (disabled ? ' disabled title="Enter the set first"' : '') + ' data-ex="' + i + '" data-set="' + j + '" data-field="' + field +
     '" value="' + esc(val === undefined || val === null ? '' : val) + '" placeholder="' + esc(ph === undefined || ph === null ? '' : ph) + '" aria-label="Set ' + (j + 1) + ' ' + field + '">';
 }
 
 function setRow(e, i, s, j, prev) {
   var p = prev || {};
   var done = num(s.reps) !== null || num(s.seconds) !== null;
-  var cls = 'set-row ' + (e.type === 'weight' ? 'c3' : 'c2') + (done ? ' done' : '');
+  var running = isRunning(i, j), goal = goalSeconds(e);
+  var cls = 'set-row ' + (e.type === 'weight' ? 'c3' : e.type === 'time' ? 'ct' : 'c2') + (done ? ' done' : '') + (running ? ' running' : '') +
+    (e.type === 'time' && goal && num(s.seconds) >= goal ? ' goal' : '');
   var h = '<div class="' + cls + '"><span class="n">' + (j + 1) + '</span>';
-  if (e.type === 'weight') h += inputHtml(i, j, 'weight', s.weight, p.weight) + inputHtml(i, j, 'reps', s.reps, p.reps) + inputHtml(i, j, 'rpe', s.rpe, p.rpe);
-  else if (e.type === 'time') h += inputHtml(i, j, 'weight', s.weight, p.weight) + inputHtml(i, j, 'seconds', s.seconds, p.seconds);
-  else h += inputHtml(i, j, 'reps', s.reps, p.reps) + inputHtml(i, j, 'rpe', s.rpe, p.rpe);
+  var lockRpe = !rpeReady(e.type, s);
+  if (e.type === 'weight') h += inputHtml(i, j, 'weight', s.weight, p.weight) + inputHtml(i, j, 'reps', s.reps, p.reps) + inputHtml(i, j, 'rpe', s.rpe, p.rpe, lockRpe);
+  else if (e.type === 'time') h += inputHtml(i, j, 'weight', s.weight, p.weight) + inputHtml(i, j, 'seconds', s.seconds, p.seconds) +
+    '<button class="timer-btn" data-action="timer" data-ex="' + i + '" data-set="' + j + '" aria-label="' + (running ? 'Pause' : 'Start') + ' timer for set ' + (j + 1) + '">' + (running ? '❚❚' : '▶') + '</button>';
+  else h += inputHtml(i, j, 'reps', s.reps, p.reps) + inputHtml(i, j, 'rpe', s.rpe, p.rpe, lockRpe);
   return h + '</div>';
 }
 
@@ -410,7 +496,7 @@ function renderSession() {
     if (e.progNotes) h += '<div class="ex-meta" style="margin-top:6px">' + esc(e.progNotes) + '</div>';
     if (last) h += '<div class="last"><span class="muted">Last (' + esc(shortDate(last.date)) + '):</span> ' +
       esc(last.rows.map(describeSet).join(', ')) + (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + '</div>';
-    h += '<div class="sets">' + setHeader(e.type);
+    h += '<div class="sets">' + setHeader(e.type, goalSeconds(e));
     e.sets.forEach(function (st, j) { h += setRow(e, i, st, j, last && last.rows[j]); });
     h += '</div><div class="ex-actions">' +
       '<button class="link" data-action="addset" data-ex="' + i + '">+ Set</button>' +
@@ -669,7 +755,14 @@ app.addEventListener('input', function (e) {
   if (!active || t.dataset.ex === undefined) return;
   var entry = active.entries[+t.dataset.ex];
   if (t.dataset.field === 'notes') { entry.notes = t.value; persist(); return; }
-  var j = +t.dataset.set, f = t.dataset.field;
+  var j = +t.dataset.set, f = t.dataset.field, i = +t.dataset.ex;
+  // Typing over a running timer's seconds takes over: the timer stops and the typed value stands.
+  if (f === 'seconds' && isRunning(i, j)) {
+    active.timer = null;
+    var rr = t.closest('.set-row'), tb = rr && rr.querySelector('.timer-btn');
+    if (rr) rr.classList.remove('running');
+    if (tb) { tb.textContent = '▶'; tb.setAttribute('aria-label', 'Start timer for set ' + (j + 1)); }
+  }
   entry.sets[j][f] = t.value;
   // Carry a new weight down to later sets that are still empty (they only count once reps are entered).
   if (f === 'weight' && t.value !== '') {
@@ -678,14 +771,30 @@ app.addEventListener('input', function (e) {
         entry.sets[k].weight = t.value; entry.sets[k].autoW = true;
         var inp = app.querySelector('input[data-ex="' + t.dataset.ex + '"][data-set="' + k + '"][data-field="weight"]');
         if (inp) inp.value = t.value;
+        gateRpe(i, k);
       }
     }
   }
   if (f === 'weight') delete entry.sets[j].autoW;
+  gateRpe(i, j);
   var row = t.closest('.set-row');
-  if (row) row.classList.toggle('done', num(entry.sets[j].reps) !== null || num(entry.sets[j].seconds) !== null);
+  if (row) {
+    row.classList.toggle('done', num(entry.sets[j].reps) !== null || num(entry.sets[j].seconds) !== null);
+    var g = goalSeconds(entry);
+    if (entry.type === 'time') row.classList.toggle('goal', !!g && num(entry.sets[j].seconds) >= g);
+  }
   persist();
 });
+
+// Lock/unlock a set's RPE box as weight and reps come and go. A typed RPE is kept
+// (just greyed out) if reps are cleared to fix a typo, and isn't saved while locked.
+function gateRpe(i, j) {
+  var inp = app.querySelector('input[data-ex="' + i + '"][data-set="' + j + '"][data-field="rpe"]');
+  if (!inp) return;
+  var ok = rpeReady(active.entries[i].type, active.entries[i].sets[j]);
+  inp.disabled = !ok;
+  if (ok) inp.removeAttribute('title'); else inp.title = 'Enter the set first';
+}
 
 app.addEventListener('change', function (e) {
   if (e.target.dataset.action === 'progressEx') { progressEx = e.target.value; store('wl.progressEx', null, progressEx); render(); }
@@ -698,10 +807,18 @@ app.addEventListener('click', function (e) {
   switch (a) {
     case 'start': startSession(b.dataset.name); break;
     case 'addset': active.entries[i].sets.push({}); persist(); render(); break;
-    case 'delset': active.entries[i].sets.pop(); persist(); render(); break;
-    case 'swap': swapEntry(i); break;
+    case 'delset':
+      if (isRunning(i, active.entries[i].sets.length - 1)) stopTimer();
+      active.entries[i].sets.pop(); persist(); render(); break;
+    case 'swap': stopTimer(); swapEntry(i); break;
+    case 'timer':
+      if (isRunning(i, +b.dataset.set)) { stopTimer(); render(); } else startTimer(i, +b.dataset.set);
+      break;
     case 'note': active.entries[i].showNote = true; render(); var ta = app.querySelector('textarea[data-ex="' + i + '"]'); if (ta) ta.focus(); break;
-    case 'remove': active.entries.splice(i, 1); persist(); render(); break;
+    case 'remove':
+      if (active.timer && active.timer.ex === i) stopTimer();
+      else if (active.timer && active.timer.ex > i) active.timer.ex--;
+      active.entries.splice(i, 1); persist(); render(); break;
     case 'addex': addingExercise = true; render(); document.getElementById('nx-name').focus(); break;
     case 'addex-cancel': addingExercise = false; render(); break;
     case 'addex-ok': {
@@ -719,7 +836,7 @@ app.addEventListener('click', function (e) {
     }
     case 'discard':
       if (confirmDelete !== 'session') { confirmDelete = 'session'; render(); return; }
-      active = null; confirmDelete = null; addingExercise = false; persist(); render(); break;
+      stopTimer(); active = null; confirmDelete = null; addingExercise = false; persist(); render(); break;
     case 'finish': finishSession(); break;
     case 'retry': syncPending(); render(); break;
     case 'toggle': openSessions[b.dataset.id] = !openSessions[b.dataset.id]; render(); break;
