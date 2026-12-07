@@ -1,17 +1,14 @@
-# Current install
+# Install notes
 
-The app is installed in the owner's Google account (installed 2026-12-07 via the Apps Script API).
+**The live app is NOT the code in this folder.** The owner's real app, the one at their home-screen link
+(`.../macros/s/AKfycbyZ8tTYRV1Ilhfj3BqXNqU6wqTdqOUXdkXjovC1pGNy8DJNe5UQtI7c8d67lddz6us/exec`), was installed and
+extended by Claude Code on their computer. It has features this folder lacks: an `Exercises` tab with a
+"Same As" alias column, and Hevy history import. That script is bound to the "Workout Log App" sheet
+(`1JePMCpbf_kt-hZrPK_R6dxK5SfCcNXMKGYhagRIQjbc`) and writes to the "Workout Log" sheet
+(`1-rJL2hxu2mOZpw63XzVA-araXdf_RsLZuAnl6Fu3ozY`). Never push this folder's code over it, because that would delete those features.
+Pull its current code first (`clasp pull`, or the Apps Script API `getContent`) and change that.
 
-| | |
-|---|---|
-| Spreadsheet | `1-rJL2hxu2mOZpw63XzVA-araXdf_RsLZuAnl6Fu3ozY` ("Workout Log") |
-| Script (bound to the sheet) | `1kcbaI76MYFgjoS3P2R2UYZ8asGMFX2zhdEKdw1t2E6xHXN35wkBuWx_6` |
-| Web app deployment | `AKfycbysT_4s0gpnzQLRUEyvJakjimok2ytmvfR_V88lNTQhwJEtu_gV26KNlYWYfrVa-N7j` |
-| App URL | https://script.google.com/macros/s/AKfycbysT_4s0gpnzQLRUEyvJakjimok2ytmvfR_V88lNTQhwJEtu_gV26KNlYWYfrVa-N7j/exec |
-
-**To ship a code change, update this deployment. Don't create a new one**, or the home-screen link breaks.
-
-- With clasp: put `{"scriptId":"1kcbaI76MYFgjoS3P2R2UYZ8asGMFX2zhdEKdw1t2E6xHXN35wkBuWx_6","rootDir":"."}` in `.clasp.json`, then run `clasp push --force` and then `clasp deploy -i AKfycbysT_4s0gpnzQLRUEyvJakjimok2ytmvfR_V88lNTQhwJEtu_gV26KNlYWYfrVa-N7j -d "what changed"`.
-- With the REST API: `PUT /v1/projects/{scriptId}/content`, then `POST .../versions`, then `PUT .../deployments/{deploymentId}` with `{"deploymentConfig":{"versionNumber":N,"manifestFileName":"appsscript","description":"..."}}`.
-
-The app is only reachable by the owner (`access: MYSELF`), so these IDs aren't secrets.
+On 2026-12-07 a duplicate install of this folder's code was made by mistake: script
+`1kcbaI76MYFgjoS3P2R2UYZ8asGMFX2zhdEKdw1t2E6xHXN35wkBuWx_6`, bound to the Workout Log sheet. Its web-app
+deployment was deleted the same day, so it's unreachable. The project itself can be deleted from
+script.google.com → My Projects.
