@@ -8,8 +8,9 @@
 | App URL (on the phone's home screen) | https://script.google.com/macros/s/AKfycbyZ8tTYRV1Ilhfj3BqXNqU6wqTdqOUXdkXjovC1pGNy8DJNe5UQtI7c8d67lddz6us/exec |
 
 Deployment history: v3 = Exercises tab / Same As / RPE wheel (built on the owner's computer); v4 (2026-12-07) = v3 plus
-RPE locked until the set is entered, and a stopwatch for timed sets. This folder matches v4.
-**To roll back:** point the deployment at version 3 (Deploy → Manage deployments → ✏️ → Version 3).
+RPE locked until the set is entered, and a stopwatch for timed sets; v5 (2026-12-07) = v4 plus the workout clock and the
+`Duration (min)` Log column. This folder matches v5.
+**To roll back:** point the deployment at the previous version (v4, or v3) (Deploy → Manage deployments → ✏️ → Version 3).
 
 **To ship a change:** first pull the live code and check it still matches this folder (it may have been edited elsewhere). Then:
 - clasp: `.clasp.json` = `{"scriptId":"1UGTVyHBVBpjAOeZMMg-fN_L9TvF3jlFhdBluNYh1KPPFxJO3l_qIIDys","rootDir":"."}`,
