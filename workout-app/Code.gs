@@ -179,7 +179,10 @@ function getData() {
     return { exercise: str_(r['Exercise']), category: str_(r['Category']), sameAs: str_(r['Same As']) };
   }).filter(function (x) { return x.exercise; });
 
-  return { unit: UNIT, programs: programs, log: log, exercises: exercises };
+  var draftSheet = ss_().getSheetByName(DRAFT_SHEET);
+  var draft = draftSheet ? str_(draftSheet.getRange(1, 1).getValue()) : '';
+
+  return { unit: UNIT, programs: programs, log: log, exercises: exercises, draft: draft };
 }
 
 /**
@@ -219,10 +222,62 @@ function saveSession(session) {
     var head = logHeaders_(sheet);
     var values = rows.map(function (o) { return head.map(function (h) { return h in o ? o[h] : ''; }); });
     sheet.getRange(sheet.getLastRow() + 1, 1, values.length, head.length).setValues(values);
+    clearDraft_(session.id); // it's in the Log now
     return { ok: true, rows: rows.length };
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- in-progress workout backup ----------
+ * A hidden "_Draft" tab holds the one workout in progress as JSON (A1), when it was
+ * backed up (B1), and the id of the last workout finished or discarded (C1), so a
+ * backup that arrives late can't bring that workout back.
+ */
+var DRAFT_SHEET = '_Draft';
+
+function draftSheet_() {
+  var ss = ss_();
+  var sh = ss.getSheetByName(DRAFT_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(DRAFT_SHEET);
+    sh.getRange(1, 1).setNumberFormat('@'); // keep the JSON as plain text
+    try { sh.hideSheet(); } catch (e) {}
+  }
+  return sh;
+}
+
+function saveDraft(json) {
+  json = String(json || '');
+  if (json.length > 45000) return { ok: false, tooBig: true }; // a cell holds 50k characters
+  var id = String(JSON.parse(json).id || '');
+  if (!id) throw new Error('Invalid draft');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = draftSheet_();
+    if (str_(sh.getRange(1, 3).getValue()) === id || findRows_(ensureSheets_().log, id).length) return { ok: true, skipped: true };
+    sh.getRange(1, 1, 1, 2).setValues([[json, new Date()]]);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Called when a workout is discarded. Finishing clears it via saveSession. */
+function clearDraft(sessionId) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { clearDraft_(String(sessionId || '')); return { ok: true }; } finally { lock.releaseLock(); }
+}
+
+function clearDraft_(sessionId) {
+  var sh = ss_().getSheetByName(DRAFT_SHEET);
+  if (!sh) return;
+  var cur = str_(sh.getRange(1, 1).getValue()), curId = '';
+  try { curId = cur ? String(JSON.parse(cur).id || '') : ''; } catch (e) {}
+  if (!cur || curId === sessionId) sh.getRange(1, 1, 1, 2).setValues([['', '']]);
+  sh.getRange(1, 3).setValue(sessionId);
 }
 
 /**

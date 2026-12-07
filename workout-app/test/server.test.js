@@ -57,4 +57,19 @@ d = rt(ctx.getData());
 assert.strictEqual(d.log.find(r => r.sessionId === 'S6').durationMin, 47);
 assert.strictEqual(d.log.find(r => r.sessionId === 'S2').durationMin, null);
 
+// In-progress backup (_Draft tab)
+const draft = id => JSON.stringify({ id, date: '2026-12-07', workout: 'Gym Day', entries: [{ exercise: 'Scap Pullups', sets: [{ reps: '6' }] }], savedAt: 1 });
+assert.deepStrictEqual(rt(ctx.saveDraft(draft('D1'))), { ok: true });
+assert.strictEqual(ctx.__sheets._Draft.hidden, true, 'draft tab hidden');
+assert.strictEqual(JSON.parse(rt(ctx.getData()).draft).id, 'D1');
+ctx.saveSession({ id: 'D1', date: '2026-12-07', workout: 'Gym Day', entries: [{ exercise: 'Scap Pullups', category: 'Pull', type: 'bodyweight', sets: [{ reps: 6 }] }] });
+assert.strictEqual(rt(ctx.getData()).draft, '', 'finishing clears the backup');
+assert.deepStrictEqual(rt(ctx.saveDraft(draft('D1'))), { ok: true, skipped: true }, 'late backup of a saved workout refused');
+ctx.saveDraft(draft('D2')); ctx.clearDraft('D2');
+assert.strictEqual(rt(ctx.getData()).draft, '', 'discard clears the backup');
+assert.deepStrictEqual(rt(ctx.saveDraft(draft('D2'))), { ok: true, skipped: true }, 'late backup of a discarded workout refused');
+ctx.saveDraft(draft('D3')); ctx.clearDraft('D4');
+assert.strictEqual(JSON.parse(rt(ctx.getData()).draft).id, 'D3', 'clearing another id leaves the current backup');
+assert.throws(() => ctx.saveDraft('{}'), /Invalid draft/);
+
 console.log('server tests passed');

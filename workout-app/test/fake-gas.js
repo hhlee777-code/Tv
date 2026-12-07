@@ -5,6 +5,7 @@
   Sheet.prototype.getLastRow = function () { return this.rows.length; };
   Sheet.prototype.getLastColumn = function () { return Math.max(0, ...this.rows.map(r => r.length)); };
   Sheet.prototype.setFrozenRows = function () {};
+  Sheet.prototype.hideSheet = function () { this.hidden = true; };
   Sheet.prototype.getDataRange = function () { return this.getRange(1, 1, Math.max(1, this.rows.length), Math.max(1, ...this.rows.map(r => r.length))); };
   Sheet.prototype.deleteRows = function (start, n) { this.rows.splice(start - 1, n); };
   Sheet.prototype.getRange = function (r, c, nr, nc) {
@@ -18,7 +19,10 @@
           t[c - 1 + j] = x; }); });
         return rng;
       },
-      setFontWeight() { return rng; }
+      setFontWeight() { return rng; },
+      setNumberFormat() { return rng; },
+      getValue() { return rng.getValues()[0][0]; },
+      setValue(v) { return rng.setValues([[v]]); }
     };
     return rng;
   };

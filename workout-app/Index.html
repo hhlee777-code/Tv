@@ -164,7 +164,71 @@ function store(k, d, v) {
     var s = localStorage.getItem(k); return s ? JSON.parse(s) : d;
   } catch (e) { return d; }
 }
-function persist() { store('wl.active', null, active); store('wl.pending', null, pending); }
+function persist() {
+  if (active) active.savedAt = Date.now();
+  store('wl.active', null, active); store('wl.pending', null, pending);
+  if (active) scheduleDraft();
+}
+
+/* ---- in-progress backup to the sheet (hidden "_Draft" tab) ----
+ * The phone copy (localStorage) is instant; this second copy survives cleared or
+ * blocked browser storage and a switch of phone or browser. */
+var phoneStore = (function () { try { localStorage.setItem('wl.t', '1'); localStorage.removeItem('wl.t'); return true; } catch (e) { return false; } })();
+var draftTimer = null, draftBusy = false, draftDirty = false, draftState = 'idle', draftAt = null;
+function scheduleDraft(delay) {
+  draftDirty = true; draftState = 'pending'; showDraftStatus();
+  clearTimeout(draftTimer); draftTimer = setTimeout(uploadDraft, delay === undefined ? 3000 : delay);
+}
+function cancelDraft() { clearTimeout(draftTimer); draftDirty = false; draftState = 'idle'; }
+function uploadDraft() {
+  if (!active || !draftDirty) return;
+  if (draftBusy) { scheduleDraft(1000); return; }
+  draftDirty = false; draftBusy = true;
+  var json = JSON.stringify(active);
+  api('saveDraft', json).then(function (r) {
+    draftBusy = false;
+    if (r && r.tooBig) { draftState = 'toobig'; showDraftStatus(); return; }
+    if (!draftDirty) { draftState = 'saved'; draftAt = new Date(); }
+    showDraftStatus();
+  }, function () {
+    draftBusy = false; draftState = 'failed'; showDraftStatus();
+    if (active) { draftDirty = true; clearTimeout(draftTimer); draftTimer = setTimeout(uploadDraft, 15000); }
+  });
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden && draftDirty) { clearTimeout(draftTimer); uploadDraft(); } // switching apps: back up now
+});
+function showDraftStatus() {
+  var el = document.getElementById('draft-status');
+  if (!el) return;
+  var t = draftAt ? draftAt.getHours() + ':' + pad(draftAt.getMinutes()) : '';
+  var msg = {
+    saved: '✓ Progress backed up to Google Sheets' + (t ? ' · ' + t : ''),
+    pending: 'Saved on this phone · backing up to Sheets…',
+    failed: 'Saved on this phone · Sheets backup will retry when you\'re back online',
+    toobig: 'Saved on this phone (too large to back up to Sheets)',
+    idle: ''
+  }[draftState];
+  if (!phoneStore) msg = '⚠ This browser won\'t save to the phone. ' + (draftState === 'saved' ? msg : 'Progress is kept only by the Sheets backup.');
+  el.textContent = msg;
+}
+// After loading: take the sheet's copy if the phone has none, or if the sheet's is newer.
+function adoptDraft() {
+  var d = null;
+  try { d = DATA.draft ? JSON.parse(DATA.draft) : null; } catch (e) {}
+  var gone = function (id) {
+    return IDX.sessions.some(function (s) { return s.id === id; }) || pending.some(function (p) { return p.id === id; }) || store('wl.discarded', '') === id;
+  };
+  if (d && d.id && d.entries && !gone(d.id) && (!active || (d.savedAt || 0) > (active.savedAt || 0))) {
+    active = d; store('wl.active', null, active);
+    draftState = 'saved'; draftAt = d.savedAt ? new Date(d.savedAt) : null;
+    if (!document.querySelector('.toast') || document.querySelector('.toast').style.display === 'none') toast('Restored your workout in progress');
+  } else if (active && (!d || d.id !== active.id || (d.savedAt || 0) < (active.savedAt || 0))) {
+    scheduleDraft(0); // the sheet's copy is missing or older
+  } else if (active && d && d.id === active.id) {
+    draftState = 'saved'; draftAt = d.savedAt ? new Date(d.savedAt) : null;
+  }
+}
 
 function esc(s) {
   return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -365,6 +429,7 @@ function finishSession() {
   stopTimer();
   var payload = sessionPayload(active);
   editingClock = false;
+  if (payload.entries.length) cancelDraft(); // saving the workout clears the backup on the server
   if (!payload.entries.length) { toast('Log at least one set first (reps or seconds).'); return; }
   pending.push(payload);
   active = null; persist();
@@ -483,7 +548,7 @@ function render() {
   else html += renderStats();
   document.getElementById('app').innerHTML = html;
   if (tab === 'stats' && DATA) bindCharts();
-  if (tab === 'log' && active) initWheels();
+  if (tab === 'log' && active) { initWheels(); showDraftStatus(); }
   if (active && active.timer) ensureTicking();
 }
 
@@ -569,6 +634,7 @@ function renderSession() {
   h += '<div class="spread session-head"><h1 style="margin-bottom:6px">' + esc(s.workout) + '</h1></div>' +
     '<div class="row" style="margin-bottom:6px"><label class="muted small" for="sdate">Date</label>' +
     '<input id="sdate" type="date" data-session="date" value="' + esc(s.date) + '" style="max-width:170px"></div>' +
+    '<div class="muted small" id="draft-status" style="margin:4px 2px 0"></div>' +
     '<p class="muted small" style="margin:4px 2px 0">Gray numbers are last time\'s. Only sets with reps or seconds get saved. RPE unlocks once the set is in: drag the box up or down, 1–10 (8 = 2 reps left in the tank).</p>';
   var group = null;
   s.entries.forEach(function (e, i) {
@@ -954,7 +1020,10 @@ app.addEventListener('click', function (e) {
     }
     case 'discard':
       if (confirmDelete !== 'session') { confirmDelete = 'session'; render(); return; }
-      stopTimer(); active = null; confirmDelete = null; addingExercise = false; editingClock = false; persist(); render(); break;
+      stopTimer(); cancelDraft();
+      var gone = active.id; store('wl.discarded', null, gone);
+      api('clearDraft', gone).catch(function () {}); // if offline, the discarded id above keeps it from coming back here
+      active = null; confirmDelete = null; addingExercise = false; editingClock = false; persist(); render(); break;
     case 'wclock': {
       var ck = clockOf(active);
       if (ck.startedAt) { ck.base = clockSecs(active); ck.startedAt = null; } else ck.startedAt = Date.now();
@@ -990,7 +1059,7 @@ window.addEventListener('resize', function () { clearTimeout(resizeTimer); resiz
 
 /* ======================= boot ======================= */
 function refresh() {
-  return api('getData').then(function (d) { DATA = d; buildIndex(); render(); }, function (err) {
+  return api('getData').then(function (d) { DATA = d; buildIndex(); adoptDraft(); render(); }, function (err) {
     document.getElementById('app').innerHTML = pendingBanner() + '<div class="card"><b>Couldn\'t reach Google Sheets.</b><p class="muted small">' + esc(err && err.message || err) +
       '</p><button class="primary" onclick="refresh()">Try again</button></div>' + (active ? '<p class="small">Your in-progress workout is safe on this phone.</p>' : '');
   });

@@ -6,6 +6,16 @@ const out = process.argv[2] || path.join(__dirname, 'out');
 fs.mkdirSync(out, { recursive: true });
 
 const seed = `
+// The fake sheet survives reloads (sessionStorage), like the real one would.
+var __saved = sessionStorage.getItem('fake-sheets');
+function __persistSheets() {
+  var o = {}; Object.keys(__sheets).forEach(function (k) { o[k] = __sheets[k].rows; });
+  sessionStorage.setItem('fake-sheets', JSON.stringify(o));
+}
+if (__saved) {
+  var o = JSON.parse(__saved, function (k, v) { return typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}T/.test(v) ? new Date(v) : v; });
+  Object.keys(o).forEach(function (k) { SpreadsheetApp.getActive().insertSheet(k).rows = o[k]; });
+} else {
 setup();
 (function () {
   // ~12 weeks of history with steady progression, so stats have something to show.
@@ -24,15 +34,17 @@ setup();
     saveSession({ id: 'seed' + n, date: ymd, workout: w, entries: entries });
   }
 })();
+__persistSheets();
+}
 window.__offline = false;
 window.google = { script: { get run() {
   var ok, fail; var h = {
     withSuccessHandler(f) { ok = f; return h; }, withFailureHandler(f) { fail = f; return h; } };
-  ['getData', 'saveSession', 'deleteSession'].forEach(function (fn) { h[fn] = function () {
+  ['getData', 'saveSession', 'deleteSession', 'saveDraft', 'clearDraft'].forEach(function (fn) { h[fn] = function () {
     var args = JSON.parse(JSON.stringify([].slice.call(arguments)));
     setTimeout(function () {
       if (window.__offline) return fail(new Error('NetworkError'));
-      try { ok(JSON.parse(JSON.stringify(window[fn].apply(null, args)))); } catch (e) { fail(e); }
+      try { var res = window[fn].apply(null, args); __persistSheets(); ok(JSON.parse(JSON.stringify(res))); } catch (e) { fail(e); }
     }, 30);
   }; });
   return h; } } };
@@ -143,6 +155,18 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.waitForFunction(() => document.querySelectorAll('input[data-field="seconds"]')[1].value >= 30);
     assert.strictEqual(await glute.locator('.set-row.running').count(), 1, 'timer still running after reload');
 
+    // Backup to Sheets: written a few seconds after a change; restores the workout if the phone's copy is gone
+    await page.clock.fastForward(4000);
+    await page.waitForFunction(() => /backed up to Google Sheets/.test(document.getElementById('draft-status').textContent));
+    const draftId = await page.evaluate(() => JSON.parse(__sheets._Draft.rows[0][0]).id);
+    await page.evaluate(() => localStorage.clear());
+    await page.reload(); await page.waitForSelector('.ex-title');
+    assert.ok(await page.isVisible('text=Restored your workout in progress'), 'restore toast');
+    assert.strictEqual(await sumo.locator('input[data-field="reps"]').nth(2).inputValue(), '3', 'sets restored from Sheets');
+    assert.strictEqual(await rpeOf(sumo, 1), 7, 'RPE restored from Sheets');
+    assert.strictEqual(await glute.locator('.set-row.running').count(), 1, 'running set timer restored');
+    assert.ok(/^5\d:\d\d$/.test(await page.textContent('#wclock-t')), 'workout clock restored');
+
     // Offline finish → queued; back online → synced
     const before = await page.evaluate(() => __sheets.Log.rows.length);
     await page.evaluate(() => { window.__offline = true; });
@@ -161,7 +185,9 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     assert.deepStrictEqual(rows.map(r => r[14]).filter(x => x !== ''), [51], 'duration saved once, ~50 min + set timers');
     const gs = by('Glute Bridge Walkouts').map(r => r[9]);
     assert.strictEqual(gs.length, 2); assert.strictEqual(gs[0], paused);
-    assert.ok(gs[1] >= 30 && gs[1] <= 32, 'running timer banked on finish, got ' + gs[1]);
+    assert.ok(gs[1] >= 30 && gs[1] <= 42, 'running timer banked on finish, got ' + gs[1]);
+    assert.deepStrictEqual(await page.evaluate(() => __sheets._Draft.rows[0].slice(0, 2)), ['', ''], 'finish clears the backup');
+    assert.strictEqual(await page.evaluate(() => __sheets._Draft.rows[0][2]), draftId);
 
     await page.click('nav [data-tab="history"]');
     await page.click('[data-action="toggle"] >> nth=0');
@@ -178,6 +204,18 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.touchscreen.tap(box.x + box.width * 0.6, box.y + 80);
     assert.ok(await page.isVisible('#tip'), 'tooltip on hover');
     await shot('4-stats');
+
+    // Discarding clears the backup, and a reload doesn't bring it back
+    await page.click('nav [data-tab="log"]');
+    await page.click('.pick[data-name="Gym Day"]');
+    await page.locator('input[data-field="reps"]').first().fill('5');
+    await page.clock.fastForward(4000);
+    await page.waitForFunction(() => /backed up/.test(document.getElementById('draft-status').textContent));
+    await page.click('[data-action="discard"]'); await page.click('[data-action="discard"]');
+    await page.waitForSelector('.pick');
+    await page.waitForFunction(() => __sheets._Draft.rows[0][0] === '');
+    await page.reload(); await page.waitForSelector('.pick');
+    assert.strictEqual(await page.locator('.ex-title').count(), 0, 'discarded workout stays gone');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   }
