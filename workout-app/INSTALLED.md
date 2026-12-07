@@ -1,14 +1,22 @@
-# Install notes
+# Current install
 
-**The live app is NOT the code in this folder.** The owner's real app, the one at their home-screen link
-(`.../macros/s/AKfycbyZ8tTYRV1Ilhfj3BqXNqU6wqTdqOUXdkXjovC1pGNy8DJNe5UQtI7c8d67lddz6us/exec`), was installed and
-extended by Claude Code on their computer. It has features this folder lacks: an `Exercises` tab with a
-"Same As" alias column, and Hevy history import. That script is bound to the "Workout Log App" sheet
-(`1JePMCpbf_kt-hZrPK_R6dxK5SfCcNXMKGYhagRIQjbc`) and writes to the "Workout Log" sheet
-(`1-rJL2hxu2mOZpw63XzVA-araXdf_RsLZuAnl6Fu3ozY`). Never push this folder's code over it, because that would delete those features.
-Pull its current code first (`clasp pull`, or the Apps Script API `getContent`) and change that.
+| | |
+|---|---|
+| Data sheet | "Workout Log", `1-rJL2hxu2mOZpw63XzVA-araXdf_RsLZuAnl6Fu3ozY` |
+| Live script (bound to the data sheet) | `1UGTVyHBVBpjAOeZMMg-fN_L9TvF3jlFhdBluNYh1KPPFxJO3l_qIIDys` |
+| Web app deployment | `AKfycbyZ8tTYRV1Ilhfj3BqXNqU6wqTdqOUXdkXjovC1pGNy8DJNe5UQtI7c8d67lddz6us` |
+| App URL (on the phone's home screen) | https://script.google.com/macros/s/AKfycbyZ8tTYRV1Ilhfj3BqXNqU6wqTdqOUXdkXjovC1pGNy8DJNe5UQtI7c8d67lddz6us/exec |
 
-On 2026-12-07 a duplicate install of this folder's code was made by mistake: script
-`1kcbaI76MYFgjoS3P2R2UYZ8asGMFX2zhdEKdw1t2E6xHXN35wkBuWx_6`, bound to the Workout Log sheet. Its web-app
-deployment was deleted the same day, so it's unreachable. The project itself can be deleted from
-script.google.com → My Projects.
+Deployment history: v3 = Exercises tab / Same As / RPE wheel (built on the owner's computer); v4 (2026-12-07) = v3 plus
+RPE locked until the set is entered, and a stopwatch for timed sets. This folder matches v4.
+**To roll back:** point the deployment at version 3 (Deploy → Manage deployments → ✏️ → Version 3).
+
+**To ship a change:** first pull the live code and check it still matches this folder (it may have been edited elsewhere). Then:
+- clasp: `.clasp.json` = `{"scriptId":"1UGTVyHBVBpjAOeZMMg-fN_L9TvF3jlFhdBluNYh1KPPFxJO3l_qIIDys","rootDir":"."}`,
+  then `clasp pull`, compare, then `clasp push --force` and `clasp deploy -i AKfycbyZ8tTYRV1Ilhfj3BqXNqU6wqTdqOUXdkXjovC1pGNy8DJNe5UQtI7c8d67lddz6us -d "..."`.
+- REST: `GET/PUT /v1/projects/{scriptId}/content`, `POST .../versions`, then `PUT .../deployments/{deploymentId}`.
+Always update that deployment. Never create a new one, or the home-screen link stops getting updates.
+
+Leftovers that aren't used (safe to delete at script.google.com → My Projects):
+- `1kcbaI76MYFgjoS3P2R2UYZ8asGMFX2zhdEKdw1t2E6xHXN35wkBuWx_6`: duplicate made 2026-12-07, bound to the data sheet, web app deleted.
+- `1-vE5Cir3D4eSSnG_X_cHl-obZxMXE0islDuv7NsEN94RHB1iHourQ1Fg`: empty project bound to the empty "Workout Log App" sheet.

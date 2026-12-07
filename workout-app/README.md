@@ -13,8 +13,6 @@ A phone web app for logging workouts. Every set you save goes into a Google Shee
 
 **Easiest:** open this folder in Claude Code on your computer and tell it *"Read SETUP-WITH-CLAUDE-CODE.md and follow it."* It installs and deploys the app with `clasp`. You only sign in and flip one switch. The manual steps are below.
 
-`Code.gs` has a `SHEET_ID` setting. Leave it blank when the script is attached to the sheet (the steps below). If you put the code in a standalone Apps Script project instead, set it to the ID from the sheet's URL.
-
 1. Create a blank Google Sheet (sheets.new) and name it e.g. "Workout Log".
 2. In the sheet, open **Extensions → Apps Script**.
 3. Replace the contents of `Code.gs` with this folder's [`Code.gs`](Code.gs).

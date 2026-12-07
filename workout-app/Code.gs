@@ -27,6 +27,19 @@ var PROGRAM_HEADERS = ['Workout', 'Group', 'Exercise', 'Category', 'Type', 'Sets
 var LOG_HEADERS = ['Date', 'Session ID', 'Workout', 'Exercise', 'Category', 'Type',
   'Set', 'Reps', 'Weight', 'Seconds', 'RPE', 'Per Side', 'Notes', 'Logged At'];
 
+// Exercises tab: one row per exercise name. Category here wins over the copy on each
+// Log row; "Same As" makes an exercise share another one's history (renamed lifts).
+var EXERCISE_HEADERS = ['Exercise', 'Category', 'Same As'];
+
+// Links applied when one of these names is first added to the Exercises tab.
+// Only true renames at similar loads; variations stay separate.
+var SEED_SAME_AS = {
+  'Lat Pulldown (Cable)': 'Seated Lat Pull',
+  'Rear Delt Reverse Fly (Dumbbell)': 'Seated Rear Delt Fly',
+  'Skullcrusher (Dumbbell)': 'Skull Crushers',
+  'Preacher Preacher Curl (Barbell) 45 bar': 'Preacher Curl (Barbell)'
+};
+
 // Type: weight = load × reps (+RPE) · bodyweight = reps (+RPE) · time = seconds (+optional load)
 var SEED_PROGRAMS = [
   // Workout, Group, Exercise, Category, Type, Sets, Target, Per Side, Notes, Alternative For
@@ -75,7 +88,45 @@ function ensureSheets_() {
     log = ss.insertSheet('Log');
     writeHeader_(log, LOG_HEADERS);
   }
-  return { programs: programs, log: log };
+  var exercises = ss.getSheetByName('Exercises');
+  if (!exercises) {
+    exercises = ss.insertSheet('Exercises');
+    writeHeader_(exercises, EXERCISE_HEADERS);
+  }
+  return { programs: programs, log: log, exercises: exercises };
+}
+
+/**
+ * Append any exercise named in Programs or Log that the Exercises tab lacks.
+ * Append-only: existing rows (the person's edits) are never rewritten.
+ */
+function syncExercises_(sheet, programs, log) {
+  var wanted = {}, order = [];
+  function want(name, category) {
+    var k = name.toLowerCase();
+    if (!wanted[k]) { wanted[k] = { name: name, category: '' }; order.push(k); }
+    if (!wanted[k].category && category) wanted[k].category = category;
+  }
+  programs.forEach(function (p) { want(p.exercise, p.category); });
+  for (var i = log.length - 1; i >= 0; i--) want(log[i].exercise, log[i].category); // later rows win
+
+  var known = {};
+  readTable_(sheet).forEach(function (r) { known[str_(r['Exercise']).toLowerCase()] = 1; });
+  if (order.every(function (k) { return known[k]; })) return;
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    known = {};
+    readTable_(sheet).forEach(function (r) { known[str_(r['Exercise']).toLowerCase()] = 1; });
+    var rows = order.filter(function (k) { return !known[k]; }).map(function (k) {
+      var w = wanted[k];
+      return [w.name, w.category || 'Other', SEED_SAME_AS[w.name] || ''];
+    });
+    if (rows.length) sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, EXERCISE_HEADERS.length).setValues(rows);
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function writeHeader_(sheet, headers) {
@@ -122,7 +173,12 @@ function getData() {
     };
   }).filter(function (r) { return r.date && r.exercise; });
 
-  return { unit: UNIT, programs: programs, log: log };
+  syncExercises_(sheets.exercises, programs, log);
+  var exercises = readTable_(sheets.exercises).map(function (r) {
+    return { exercise: str_(r['Exercise']), category: str_(r['Category']), sameAs: str_(r['Same As']) };
+  }).filter(function (x) { return x.exercise; });
+
+  return { unit: UNIT, programs: programs, log: log, exercises: exercises };
 }
 
 /**

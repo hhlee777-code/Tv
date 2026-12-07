@@ -1,5 +1,7 @@
 # Setup instructions for Claude Code
 
+> **Already installed.** See `INSTALLED.md` before doing anything here: a fresh install would create a second, separate app.
+
 > **For the person:** unzip this folder, open it in Claude Code on your computer, and send:
 > *"Read SETUP-WITH-CLAUDE-CODE.md and follow it."*
 > You'll be asked to click through a Google sign-in and one settings toggle. Claude Code does the rest.
@@ -50,7 +52,7 @@ clasp create --type sheets --title "Workout Log App" --parentId 1-rJL2hxu2mOZpw6
 ```
 (clasp 3: `clasp create-script` with the same flags.) This writes `.clasp.json`.
 - If clasp says a `.clasp.json` already exists, an earlier run already did this step. Reuse it.
-- If `--parentId` is rejected or the sheet can't be found, ask the person. Either they confirm the sheet link or you drop `--parentId` and clasp creates a new sheet. Both work, because `Code.gs` falls back to the sheet it's bound to when `SHEET_ID` is blank.
+- If `--parentId` is rejected or the sheet can't be found, ask the person. Either they confirm the sheet link or you drop `--parentId` and clasp creates a new sheet. `Code.gs` always uses the sheet the script is bound to.
 - clasp sometimes overwrites `appsscript.json` on create. If `git diff`/a look at the file shows it changed, restore the content below.
 
 Set the manifest's `timeZone` to the computer's time zone, as an IANA name like `America/Chicago` (macOS: `sudo systemsetup -gettimezone` or `readlink /etc/localtime`; Windows: `tzutil /g`, then map it to IANA). Leave the rest as is:

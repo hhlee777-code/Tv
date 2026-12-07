@@ -42,6 +42,12 @@ const inject = '<script>' + fs.readFileSync(path.join(__dirname, 'fake-gas.js'),
   fs.readFileSync(path.join(dir, 'Code.gs'), 'utf8') + '</script><script>' + seed + '</script>';
 html = html.replace('<main id="app">', inject + '<main id="app">');
 
+// RPE is a scroll wheel: index 0 = unrated, 1..10 = value.
+const wheel = (card, n) => card.locator('.wheel').nth(n);
+const spin = (card, n, v) => wheel(card, n).evaluate((w, v) => { w.scrollTop = v * w.clientHeight; w.dispatchEvent(new Event('scroll')); }, v);
+const locked = (card, n) => wheel(card, n).evaluate(w => w.parentNode.classList.contains('locked'));
+const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
+
 (async () => {
   const browser = await chromium.launch();
   for (const scheme of ['light', 'dark']) {
@@ -65,25 +71,29 @@ html = html.replace('<main id="app">', inject + '<main id="app">');
     await sumo.locator('input[data-field="weight"]').first().fill('185');
     assert.strictEqual(await sumo.locator('input[data-field="weight"]').nth(4).inputValue(), '185', 'weight carries down');
     // RPE locked until weight AND reps are in
-    const rpe0 = sumo.locator('input[data-field="rpe"]').first();
-    assert.ok(await sumo.locator('input[data-field="rpe"]').nth(3).isDisabled(), 'RPE locked with weight only');
+    assert.ok(await locked(sumo, 3), 'RPE locked with weight only');
+    await spin(sumo, 3, 7); await page.waitForTimeout(50);
+    assert.strictEqual(await rpeOf(sumo, 3), 0, 'locked wheel ignores scrolling');
     await sumo.locator('input[data-field="reps"]').first().fill('3');
-    assert.ok(await rpe0.isEnabled(), 'RPE unlocks with weight + reps');
+    assert.ok(!(await locked(sumo, 0)), 'RPE unlocks with weight + reps');
     await sumo.locator('input[data-field="reps"]').first().fill('');
-    assert.ok(await rpe0.isDisabled(), 'RPE relocks when reps cleared');
-    for (let i = 0; i < 3; i++) { await sumo.locator('input[data-field="reps"]').nth(i).fill('3'); await sumo.locator('input[data-field="rpe"]').nth(i).fill(String(6 + i)); }
+    assert.ok(await locked(sumo, 0), 'RPE relocks when reps cleared');
+    for (let i = 0; i < 3; i++) { await sumo.locator('input[data-field="reps"]').nth(i).fill('3'); await spin(sumo, i, 6 + i); }
+    await page.waitForTimeout(50);
+    assert.strictEqual(await rpeOf(sumo, 2), 8, 'wheel sets RPE');
     // bodyweight: reps alone unlock RPE
     const push = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Dead Start Pushups' }) });
-    assert.ok(await push.locator('input[data-field="rpe"]').first().isDisabled());
+    assert.ok(await locked(push, 0));
     await push.locator('input[data-field="reps"]').first().fill('12');
-    assert.ok(await push.locator('input[data-field="rpe"]').first().isEnabled(), 'bodyweight RPE unlocks with reps');
+    assert.ok(!(await locked(push, 0)), 'bodyweight RPE unlocks with reps');
     // a locked RPE is never saved: bench 70×7 @8, then weight cleared → saved as 7 reps, no RPE
     const bench = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'DB Bench Press' }) });
     await bench.locator('input[data-field="weight"]').first().fill('70');
     await bench.locator('input[data-field="reps"]').first().fill('7');
-    await bench.locator('input[data-field="rpe"]').first().fill('8');
+    await spin(bench, 0, 8); await page.waitForTimeout(50);
+    assert.strictEqual(await rpeOf(bench, 0), 8);
     await bench.locator('input[data-field="weight"]').first().fill('');
-    assert.ok(await bench.locator('input[data-field="rpe"]').first().isDisabled());
+    assert.ok(await locked(bench, 0));
 
     // Timer on a timed exercise (target 30s)
     const glute = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Glute Bridge Walkouts' }) });
@@ -114,7 +124,8 @@ html = html.replace('<main id="app">', inject + '<main id="app">');
     // Reload mid-workout: in-progress session survives
     await page.reload(); await page.waitForSelector('.ex-title');
     assert.strictEqual(await sumo.locator('input[data-field="reps"]').nth(2).inputValue(), '3', 'autosave survived reload');
-    assert.ok(await rpe0.isEnabled() && await bench.locator('input[data-field="rpe"]').first().isDisabled(), 'RPE locks restored on reload');
+    assert.ok(!(await locked(sumo, 0)) && await locked(bench, 0), 'RPE locks restored on reload');
+    assert.strictEqual(await rpeOf(sumo, 1), 7, 'wheel value restored on reload');
     await page.clock.fastForward(3000);
     await page.waitForFunction(() => document.querySelectorAll('input[data-field="seconds"]')[1].value >= 30);
     assert.strictEqual(await glute.locator('.set-row.running').count(), 1, 'timer still running after reload');
