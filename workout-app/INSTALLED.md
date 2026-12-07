@@ -9,7 +9,7 @@
 
 Deployment history: v3 = Exercises tab / Same As / RPE wheel (built on the owner's computer); v4 (2026-12-07) = v3 plus
 RPE locked until the set is entered, and a stopwatch for timed sets; v5 (2026-12-07) = v4 plus the workout clock and the
-`Duration (min)` Log column. This folder matches v5.
+`Duration (min)` Log column; v6 = v5 plus the in-progress backup (hidden `_Draft` tab). This folder matches v6.
 **To roll back:** point the deployment at the previous version (v4, or v3) (Deploy → Manage deployments → ✏️ → Version 3).
 
 **To ship a change:** first pull the live code and check it still matches this folder (it may have been edited elsewhere). Then:
