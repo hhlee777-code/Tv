@@ -25,7 +25,7 @@ var PROGRAM_HEADERS = ['Workout', 'Group', 'Exercise', 'Category', 'Type', 'Sets
   'Target', 'Per Side', 'Notes', 'Alternative For'];
 
 var LOG_HEADERS = ['Date', 'Session ID', 'Workout', 'Exercise', 'Category', 'Type',
-  'Set', 'Reps', 'Weight', 'Seconds', 'RPE', 'Per Side', 'Notes', 'Logged At'];
+  'Set', 'Reps', 'Weight', 'Seconds', 'RPE', 'Per Side', 'Notes', 'Logged At', 'Duration (min)'];
 
 // Exercises tab: one row per exercise name. Category here wins over the copy on each
 // Log row; "Same As" makes an exercise share another one's history (renamed lifts).
@@ -169,7 +169,8 @@ function getData() {
       rpe: num_(r['RPE']),
       perSide: yes_(r['Per Side']),
       notes: str_(r['Notes']),
-      loggedAt: fmtDate_(r['Logged At'], tz, 'yyyy-MM-dd HH:mm')
+      loggedAt: fmtDate_(r['Logged At'], tz, 'yyyy-MM-dd HH:mm'),
+      durationMin: num_(r['Duration (min)'])
     };
   }).filter(function (r) { return r.date && r.exercise; });
 
@@ -196,6 +197,7 @@ function saveSession(session) {
     if (findRows_(sheet, session.id).length) return { ok: true, duplicate: true, rows: 0 };
 
     var now = new Date();
+    var duration = num_(session.durationMin);
     var rows = [];
     (session.entries || []).forEach(function (e) {
       var setNo = 0;
@@ -203,20 +205,41 @@ function saveSession(session) {
         var reps = num_(s.reps), seconds = num_(s.seconds);
         if (reps === null && seconds === null) return; // unlogged set
         setNo++;
-        rows.push([
-          session.date, session.id, str_(session.workout), str_(e.exercise),
-          str_(e.category) || 'Other', normType_(e.type), setNo,
-          blank_(reps), blank_(num_(s.weight)), blank_(seconds), blank_(num_(s.rpe)),
-          e.perSide ? 'Yes' : '', setNo === 1 ? str_(e.notes) : '', now
-        ]);
+        rows.push({
+          'Date': session.date, 'Session ID': session.id, 'Workout': str_(session.workout), 'Exercise': str_(e.exercise),
+          'Category': str_(e.category) || 'Other', 'Type': normType_(e.type), 'Set': setNo,
+          'Reps': blank_(reps), 'Weight': blank_(num_(s.weight)), 'Seconds': blank_(seconds), 'RPE': blank_(num_(s.rpe)),
+          'Per Side': e.perSide ? 'Yes' : '', 'Notes': setNo === 1 ? str_(e.notes) : '', 'Logged At': now,
+          // once per session (first row) so summing the column in the sheet gives real totals
+          'Duration (min)': rows.length === 0 && duration !== null ? duration : ''
+        });
       });
     });
     if (!rows.length) throw new Error('No sets to save');
-    sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, LOG_HEADERS.length).setValues(rows);
+    var head = logHeaders_(sheet);
+    var values = rows.map(function (o) { return head.map(function (h) { return h in o ? o[h] : ''; }); });
+    sheet.getRange(sheet.getLastRow() + 1, 1, values.length, head.length).setValues(values);
     return { ok: true, rows: rows.length };
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * The Log tab's header row, adding any column this version writes that an older
+ * sheet lacks (e.g. "Duration (min)"). Rows are written by header name, so a column
+ * someone moved or added by hand stays intact.
+ */
+function logHeaders_(sheet) {
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  var head = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  while (head.length && head[head.length - 1] === '') head.pop();
+  var missing = LOG_HEADERS.filter(function (h) { return head.indexOf(h) < 0; });
+  if (missing.length) {
+    sheet.getRange(1, head.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+    head = head.concat(missing);
+  }
+  return head;
 }
 
 function deleteSession(sessionId) {

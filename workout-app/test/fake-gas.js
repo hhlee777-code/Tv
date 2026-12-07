@@ -3,6 +3,7 @@
 (function (g) {
   function Sheet(name) { this.name = name; this.rows = []; }
   Sheet.prototype.getLastRow = function () { return this.rows.length; };
+  Sheet.prototype.getLastColumn = function () { return Math.max(0, ...this.rows.map(r => r.length)); };
   Sheet.prototype.setFrozenRows = function () {};
   Sheet.prototype.getDataRange = function () { return this.getRange(1, 1, Math.max(1, this.rows.length), Math.max(1, ...this.rows.map(r => r.length))); };
   Sheet.prototype.deleteRows = function (start, n) { this.rows.splice(start - 1, n); };

@@ -80,6 +80,10 @@ textarea { min-height: 60px; resize: vertical; }
 .wheel-box.locked::before, .wheel-box.locked::after { opacity: .35; }
 .ex-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .session-head input { max-width: 170px; }
+.wclock { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; background: var(--bg); padding: 8px 2px; border-bottom: 1px solid var(--border); }
+.wclock .t { flex: 1; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wclock.paused .t { color: var(--text-2); }
+.wclock input { max-width: 90px; }
 .sticky-actions { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); display: flex; gap: 8px; margin-top: 16px; }
 .sticky-actions .primary { flex: 1; }
 
@@ -234,7 +238,8 @@ function buildIndex() {
   buildCatalog();
   var sessions = {}, byEx = {};
   DATA.log.forEach(function (r) {
-    var s = sessions[r.sessionId] || (sessions[r.sessionId] = { id: r.sessionId, date: r.date, workout: r.workout, rows: [], loggedAt: r.loggedAt });
+    var s = sessions[r.sessionId] || (sessions[r.sessionId] = { id: r.sessionId, date: r.date, workout: r.workout, rows: [], loggedAt: r.loggedAt, durationMin: null });
+    if (r.durationMin) s.durationMin = Math.max(s.durationMin || 0, r.durationMin);
     s.rows.push(r);
   });
   var list = Object.keys(sessions).map(function (k) { return sessions[k]; });
@@ -321,6 +326,8 @@ function startSession(name) {
     });
   }
   active = { id: newId(), date: today(), workout: name || 'Freestyle', entries: entries, started: Date.now() };
+  active.clock = { base: 0, startedAt: active.started };
+  editingClock = false;
   persist(); render(); window.scrollTo(0, 0);
 }
 
@@ -343,7 +350,7 @@ function rpeReady(type, st) {
 
 function sessionPayload(s) {
   return {
-    id: s.id, date: s.date, workout: s.workout,
+    id: s.id, date: s.date, workout: s.workout, durationMin: Math.round(clockSecs(s) / 60),
     entries: s.entries.map(function (e) {
       return {
         exercise: e.exercise, category: e.category, type: e.type, perSide: e.perSide, notes: e.notes,
@@ -357,6 +364,7 @@ function sessionPayload(s) {
 function finishSession() {
   stopTimer();
   var payload = sessionPayload(active);
+  editingClock = false;
   if (!payload.entries.length) { toast('Log at least one set first (reps or seconds).'); return; }
   pending.push(payload);
   active = null; persist();
@@ -385,6 +393,21 @@ function syncPending() {
 // already banked), so it stays right through screen locks, tab switches and reloads.
 // It counts up past the goal (beeping once on reaching it); the seconds box stays editable.
 var tickTimer = null, audioCtx = null, wakeLock = null;
+
+/* ---- whole-workout clock: starts when the workout is opened; pause, resume or correct it ---- */
+var editingClock = false;
+function clockOf(s) { if (!s.clock) s.clock = { base: 0, startedAt: s.started || Date.now() }; return s.clock; } // older saved sessions
+function clockSecs(s) { var c = clockOf(s); return c.base + (c.startedAt ? Math.max(0, (Date.now() - c.startedAt) / 1000) : 0); }
+function fmtClock(sec) {
+  sec = Math.floor(sec);
+  var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+  return (h ? h + ':' + pad(m) : m) + ':' + pad(x);
+}
+function fmtMin(min) { min = Math.round(min); return min >= 60 ? Math.floor(min / 60) + 'h ' + (min % 60) + 'm' : min + ' min'; }
+setInterval(function () {
+  var el = document.getElementById('wclock-t');
+  if (el && active) el.textContent = fmtClock(clockSecs(active));
+}, 1000);
 
 function goalSeconds(e) {
   var m = String(e.target || '').match(/(\d+)\s*(s|sec|secs|seconds)\b/i);
@@ -537,7 +560,13 @@ function setRow(e, i, s, j, prev) {
 
 function renderSession() {
   var s = active;
-  var h = '<div class="spread session-head"><h1 style="margin-bottom:6px">' + esc(s.workout) + '</h1></div>' +
+  var c = clockOf(s), going = !!c.startedAt;
+  var h = '<div class="wclock' + (going ? '' : ' paused') + '"><span class="muted small">Workout</span>' + (editingClock
+    ? '<input id="wclock-min" type="number" inputmode="numeric" min="0" step="1" value="' + Math.round(clockSecs(s) / 60) + '" aria-label="Workout minutes">' +
+      '<span class="muted small" style="flex:1">min</span><button class="primary" data-action="wclock-save">Set</button>'
+    : '<span class="t" id="wclock-t">' + fmtClock(clockSecs(s)) + '</span><button data-action="wclock">' + (going ? 'Pause' : 'Resume') + '</button>' +
+      '<button class="link" data-action="wclock-edit">Edit</button>') + '</div>';
+  h += '<div class="spread session-head"><h1 style="margin-bottom:6px">' + esc(s.workout) + '</h1></div>' +
     '<div class="row" style="margin-bottom:6px"><label class="muted small" for="sdate">Date</label>' +
     '<input id="sdate" type="date" data-session="date" value="' + esc(s.date) + '" style="max-width:170px"></div>' +
     '<p class="muted small" style="margin:4px 2px 0">Gray numbers are last time\'s. Only sets with reps or seconds get saved. RPE unlocks once the set is in: drag the box up or down, 1–10 (8 = 2 reps left in the tank).</p>';
@@ -594,7 +623,7 @@ function renderHistory() {
     s.rows.forEach(function (r) { if (!byName[r.exercise]) { byName[r.exercise] = []; exs.push(r.exercise); } byName[r.exercise].push(r); });
     var open = openSessions[s.id];
     h += '<div class="card"><div class="spread" data-action="toggle" data-id="' + esc(s.id) + '" style="cursor:pointer"><div><b>' + esc(s.workout) + '</b>' +
-      '<div class="muted small">' + esc(longDate(s.date)) + ' · ' + exs.length + ' exercises · ' + s.rows.length + ' sets</div></div><span class="muted">' + (open ? '▴' : '▾') + '</span></div>';
+      '<div class="muted small">' + esc(longDate(s.date)) + ' · ' + exs.length + ' exercises · ' + s.rows.length + ' sets' + (s.durationMin ? ' · ' + esc(fmtMin(s.durationMin)) : '') + '</div></div><span class="muted">' + (open ? '▴' : '▾') + '</span></div>';
     if (open) {
       h += '<div class="hist-sets">';
       exs.forEach(function (n) {
@@ -651,7 +680,14 @@ function renderStats() {
     tile('Workouts', sl.sessions.length, (sl.sessions.length / weeksSpan).toFixed(1) + ' per week') +
     tile('Weekly streak', weeklyStreak(), 'weeks in a row') +
     tile('Sets logged', sets.toLocaleString(), '') +
-    tile('Personal records', prs.length, 'times an exercise beat its best') + '</div>';
+    tile('Personal records', prs.length, 'times an exercise beat its best');
+  var timed = sl.sessions.filter(function (s) { return s.durationMin; });
+  var mins = timed.reduce(function (a, s) { return a + s.durationMin; }, 0);
+  h += timed.length
+    ? tile('Time training', fmtMin(mins), 'across ' + timed.length + ' timed workout' + (timed.length > 1 ? 's' : '')) +
+      tile('Avg workout', fmtMin(mins / timed.length), 'start to finish')
+    : tile('Time training', '–', 'tracked from your next workout') + tile('Avg workout', '–', '');
+  h += '</div>';
 
   h += '<h2>Workouts per week</h2><div class="card"><div id="weekly"></div></div>';
 
@@ -918,7 +954,24 @@ app.addEventListener('click', function (e) {
     }
     case 'discard':
       if (confirmDelete !== 'session') { confirmDelete = 'session'; render(); return; }
-      stopTimer(); active = null; confirmDelete = null; addingExercise = false; persist(); render(); break;
+      stopTimer(); active = null; confirmDelete = null; addingExercise = false; editingClock = false; persist(); render(); break;
+    case 'wclock': {
+      var ck = clockOf(active);
+      if (ck.startedAt) { ck.base = clockSecs(active); ck.startedAt = null; } else ck.startedAt = Date.now();
+      persist(); render(); break;
+    }
+    case 'wclock-edit':
+      editingClock = true; render();
+      var mi = document.getElementById('wclock-min'); if (mi) { mi.focus(); mi.select(); }
+      break;
+    case 'wclock-save': {
+      var mv = num(document.getElementById('wclock-min').value);
+      if (mv === null || mv < 0) { toast('Enter minutes, e.g. 45'); return; }
+      var ck2 = clockOf(active);
+      ck2.base = Math.round(mv) * 60;
+      if (ck2.startedAt) ck2.startedAt = Date.now();
+      editingClock = false; persist(); render(); break;
+    }
     case 'finish': finishSession(); break;
     case 'retry': syncPending(); render(); break;
     case 'toggle': openSessions[b.dataset.id] = !openSessions[b.dataset.id]; render(); break;

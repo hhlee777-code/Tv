@@ -7,6 +7,7 @@ A phone web app for logging workouts. Every set you save goes into a Google Shee
 - **Stats**: workouts per week, weekly streak, PRs, a progress chart per exercise (estimated 1-rep max that accounts for RPE, best reps for bodyweight moves, longest set for timed ones), sets by movement pattern and your most-trained exercises.
 - **RPE** unlocks only after a set's weight and reps are entered (reps alone for bodyweight moves). An RPE on an incomplete set is never saved.
 - **Timed sets** have a ▶ stopwatch. It beeps at the goal (e.g. 30s) and keeps counting until you pause it. The seconds box stays editable: typing in it while the timer runs stops the timer and keeps what you typed, and ▶ resumes from whatever is in the box. To restart from zero, clear the box. The timer keeps correct time if the screen locks or the page reloads.
+- **Workout clock**: starts when you open a workout and stays pinned at the top. You can pause or resume it, or use Edit to correct the minutes (e.g. if you forgot to finish). The total is saved with the workout in a `Duration (min)` column, on the session's first row only, so summing the column gives real totals. It shows in History and as Time training and Avg workout in Stats.
 - **Bad gym signal**: an unfinished workout autosaves on the phone. If saving fails, the workout stays queued on the phone and you can retry. Retried uploads are never double-logged.
 
 ## Setup (about 10 minutes, one time)

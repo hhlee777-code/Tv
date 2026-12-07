@@ -39,4 +39,22 @@ assert.throws(() => ctx.saveSession({ id: 'S4', date: 'bad', entries: [] }), /In
 assert.strictEqual(rt(ctx.deleteSession('S1')).rows, 4);
 d = rt(ctx.getData());
 assert.deepStrictEqual(d.log.map(r => r.sessionId), ['S2']);
+// Duration: saved once per session (first row), read back per row
+ctx.saveSession({ id: 'S5', date: '2026-12-04', workout: 'Gym Day', durationMin: 52, entries: [{ exercise: 'Seated Lat Pull', category: 'Pull', type: 'weight', sets: [{ reps: 8, weight: 110 }, { reps: 8, weight: 110 }] }] });
+d = rt(ctx.getData());
+assert.deepStrictEqual(d.log.filter(r => r.sessionId === 'S5').map(r => r.durationMin), [52, null]);
+
+// An older sheet whose Log tab predates "Duration (min)" (14 columns, like the live one):
+// the column is appended to the header and rows land under the right headings.
+const log = ctx.__sheets.Log;
+log.rows = log.rows.map(r => r.slice(0, 14));
+ctx.saveSession({ id: 'S6', date: '2026-12-05', workout: 'Gym Day', durationMin: 47, entries: [{ exercise: 'Scap Pullups', category: 'Pull', type: 'bodyweight', notes: 'easy', sets: [{ reps: 8 }] }] });
+assert.strictEqual(log.rows[0][14], 'Duration (min)');
+assert.strictEqual(log.rows[0].length, 15);
+const last = log.rows[log.rows.length - 1];
+assert.strictEqual(last[3], 'Scap Pullups'); assert.strictEqual(last[12], 'easy'); assert.strictEqual(last[14], 47);
+d = rt(ctx.getData());
+assert.strictEqual(d.log.find(r => r.sessionId === 'S6').durationMin, 47);
+assert.strictEqual(d.log.find(r => r.sessionId === 'S2').durationMin, null);
+
 console.log('server tests passed');

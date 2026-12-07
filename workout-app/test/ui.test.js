@@ -65,6 +65,19 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.click('.pick[data-name="Gym or Coop Day"]');
     await page.waitForSelector('.ex-title');
     assert.ok(await page.isVisible('text=Last ('), 'shows last-time performance');
+    // Whole-workout clock: starts on open, pauses, and can be corrected
+    await page.clock.fastForward(125000);
+    await page.waitForFunction(() => /^2:0\d$/.test(document.getElementById('wclock-t').textContent));
+    await page.click('[data-action="wclock"]'); // pause
+    const held = await page.textContent('#wclock-t');
+    await page.clock.fastForward(60000);
+    assert.strictEqual(await page.textContent('#wclock-t'), held, 'paused clock holds');
+    await page.click('[data-action="wclock"]'); // resume
+    await page.click('[data-action="wclock-edit"]');
+    await page.fill('#wclock-min', '50');
+    await page.click('[data-action="wclock-save"]');
+    assert.ok(/^50:0\d$/.test(await page.textContent('#wclock-t')), 'edited clock');
+    if (scheme === 'light') await page.screenshot({ path: path.join(out, 'light-clock.png') });
     await page.click('text=⇄ Swap to Dead Start Pushups');
     assert.ok(await page.isVisible('.ex-title:has-text("Dead Start Pushups")'));
     const sumo = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Sumo Deadlift' }) });
@@ -145,16 +158,19 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     assert.deepStrictEqual(by('Sumo Deadlift').map(r => [r[8], r[7], r[10]]), [[185, 3, 6], [185, 3, 7], [185, 3, 8]]);
     assert.deepStrictEqual(by('DB Bench Press Single-Single-Double').map(r => [r[8], r[7], r[10]]), [['', 7, '']], 'locked RPE not saved');
     assert.deepStrictEqual(by('Dead Start Pushups').map(r => [r[7], r[10]]), [[12, '']]);
+    assert.deepStrictEqual(rows.map(r => r[14]).filter(x => x !== ''), [51], 'duration saved once, ~50 min + set timers');
     const gs = by('Glute Bridge Walkouts').map(r => r[9]);
     assert.strictEqual(gs.length, 2); assert.strictEqual(gs[0], paused);
     assert.ok(gs[1] >= 30 && gs[1] <= 32, 'running timer banked on finish, got ' + gs[1]);
 
     await page.click('nav [data-tab="history"]');
     await page.click('[data-action="toggle"] >> nth=0');
+    assert.ok(await page.isVisible('text=· 51 min'), 'history shows duration');
     if (scheme === 'light') await shot('3-history');
 
     await page.click('nav [data-tab="stats"]');
     await page.waitForSelector('#weekly svg');
+    assert.ok(await page.isVisible('.tile:has-text("Avg workout")'), 'duration tiles');
     await page.selectOption('select[data-action="progressEx"]', 'sumo deadlift');
     await page.waitForSelector('#progress svg .line');
     await page.locator('#progress svg').scrollIntoViewIfNeeded();
