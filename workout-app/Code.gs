@@ -95,6 +95,8 @@ function ensureSheets_() {
   if (!programs) {
     programs = ss.insertSheet('Programs');
     writeHeader_(programs, PROGRAM_HEADERS);
+    // Targets like "6-8" must stay text, or Sheets turns them into dates (June 8).
+    programs.getRange(2, PROGRAM_HEADERS.indexOf('Target') + 1, SEED_PROGRAMS.length + 200, 1).setNumberFormat('@');
     programs.getRange(2, 1, SEED_PROGRAMS.length, PROGRAM_HEADERS.length).setValues(SEED_PROGRAMS);
   }
   var log = ss.getSheetByName('Log');
@@ -181,6 +183,7 @@ function writeHeader_(sheet, headers) {
 function getData() {
   var sheets = ensureSheets_();
   var tz = ss_().getSpreadsheetTimeZone();
+  repairTargets_(sheets.programs, tz);
 
   var programs = readTable_(sheets.programs).map(function (r) {
     return {
@@ -190,7 +193,7 @@ function getData() {
       category: str_(r['Category']) || 'Other',
       type: normType_(r['Type']),
       sets: Math.max(1, Math.min(10, parseInt(r['Sets'], 10) || 3)),
-      target: str_(r['Target']),
+      target: target_(r['Target'], tz),
       perSide: yes_(r['Per Side']),
       notes: str_(r['Notes']),
       altFor: str_(r['Alternative For'])
@@ -399,6 +402,35 @@ function normType_(v) {
   if (t.indexOf('time') === 0 || t === 'seconds') return 'time';
   if (t.indexOf('body') === 0 || t === 'bw' || t === 'reps') return 'bodyweight';
   return 'weight';
+}
+
+function isDate_(v) { return v !== null && typeof v === 'object' && typeof v.getTime === 'function'; }
+
+/** A rep range Sheets turned into a date ("6-8" → June 8) back to "6-8". */
+function target_(v, tz) {
+  if (!isDate_(v)) return str_(v);
+  var p = Utilities.formatDate(v, tz, 'MM-dd').split('-');
+  return (+p[0]) + '-' + (+p[1]);
+}
+
+/**
+ * Fix Programs Target cells that Sheets turned into dates: write the range back as text
+ * and format the column as text so ranges typed later stay ranges.
+ */
+function repairTargets_(sheet, tz) {
+  var col = headerRow_(sheet).indexOf('Target') + 1, n = sheet.getLastRow() - 1;
+  if (!col || n < 1) return;
+  var vals = sheet.getRange(2, col, n, 1).getValues();
+  if (!vals.some(function (r) { return isDate_(r[0]); })) return;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    vals = sheet.getRange(2, col, n, 1).getValues();
+    sheet.getRange(2, col, n + 200, 1).setNumberFormat('@');
+    vals.forEach(function (r, i) { if (isDate_(r[0])) sheet.getRange(2 + i, col).setValue(target_(r[0], tz)); });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function str_(v) { return v === null || v === undefined ? '' : String(v).trim(); }

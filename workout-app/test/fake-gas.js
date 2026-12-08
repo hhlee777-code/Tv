@@ -1,7 +1,8 @@
 // Minimal in-memory stand-ins for the Apps Script services Code.gs uses.
-// Mimics Sheets turning 'yyyy-MM-dd' strings into Date objects on write.
+// Mimics Sheets turning 'yyyy-MM-dd' strings into Date objects on write, and (like a US-locale
+// sheet) turning ranges such as '6-8' into dates (June 8) unless the cell is formatted as text ('@').
 (function (g) {
-  function Sheet(name) { this.name = name; this.rows = []; }
+  function Sheet(name) { this.name = name; this.rows = []; this.fmt = {}; }
   Sheet.prototype.getLastRow = function () { return this.rows.length; };
   Sheet.prototype.getLastColumn = function () { return Math.max(0, ...this.rows.map(r => r.length)); };
   Sheet.prototype.setFrozenRows = function () {};
@@ -16,11 +17,14 @@
         if (v.length !== nr || v.some(x => x.length !== nc)) throw new Error('setValues dimension mismatch');
         v.forEach((row, i) => { const t = sh.rows[r - 1 + i] = sh.rows[r - 1 + i] || []; row.forEach((x, j) => {
           if (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)) { const p = x.split('-'); x = new Date(+p[0], +p[1] - 1, +p[2]); }
+          else if (typeof x === 'string' && /^\d{1,2}-\d{1,2}$/.test(x) && sh.fmt[(r + i) + ',' + (c + j)] !== '@') {
+            const p = x.split('-'); if (+p[0] >= 1 && +p[0] <= 12 && +p[1] >= 1 && +p[1] <= 31) x = new Date(new Date().getFullYear(), +p[0] - 1, +p[1]);
+          }
           t[c - 1 + j] = x; }); });
         return rng;
       },
       setFontWeight() { return rng; },
-      setNumberFormat() { return rng; },
+      setNumberFormat(f) { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) sh.fmt[(r + i) + ',' + (c + j)] = f; return rng; },
       getValue() { return rng.getValues()[0][0]; },
       setValue(v) { return rng.setValues([[v]]); }
     };

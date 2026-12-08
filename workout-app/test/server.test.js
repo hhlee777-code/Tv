@@ -12,6 +12,18 @@ assert.strictEqual(d.programs.length, 17);
 assert.deepStrictEqual([...new Set(d.programs.map(p => p.workout))], ['Gym Day', 'Gym or Coop Day']);
 assert.strictEqual(d.programs.find(p => p.exercise === 'Dead Start Pushups').altFor, 'Med Ball Overhead Slam + Chest Slam');
 assert.strictEqual(d.programs.find(p => p.exercise === 'Glute Bridge Walkouts').type, 'time');
+// Rep ranges stay text: "6-8" is not June 8
+assert.strictEqual(d.programs.find(p => p.exercise === 'Scap Pullups').target, '6-8');
+assert.strictEqual(typeof ctx.__sheets.Programs.rows.find(r => r[2] === 'Scap Pullups')[6], 'string', 'seeded as text');
+{ // a sheet where Sheets already turned ranges into dates (the live one): shown right, and repaired in the sheet
+  const rows = ctx.__sheets.Programs.rows, scap = rows.find(r => r[2] === 'Scap Pullups'), row = rows.find(r => r[2] === 'Single Arm Row Supine Grip');
+  scap[6] = new Date(2026, 5, 8); row[6] = new Date(2026, 9, 12);
+  const t = rt(ctx.getData()).programs;
+  assert.strictEqual(t.find(p => p.exercise === 'Scap Pullups').target, '6-8');
+  assert.strictEqual(t.find(p => p.exercise === 'Single Arm Row Supine Grip').target, '10-12');
+  assert.strictEqual(scap[6], '6-8', 'cell repaired'); assert.strictEqual(row[6], '10-12');
+  assert.strictEqual(t.find(p => p.exercise === 'Seated Rear Delt Fly').target, '12', 'plain numbers untouched');
+}
 assert.strictEqual(d.log.length, 0);
 
 const session = { id: 'S1', date: '2026-12-01', workout: 'Gym Day', entries: [
