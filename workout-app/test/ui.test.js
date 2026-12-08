@@ -54,9 +54,20 @@ const inject = '<script>' + fs.readFileSync(path.join(__dirname, 'fake-gas.js'),
   fs.readFileSync(path.join(dir, 'Code.gs'), 'utf8') + '</script><script>' + seed + '</script>';
 html = html.replace('<main id="app">', inject + '<main id="app">');
 
-// RPE is a scroll wheel: index 0 = unrated, 1..10 = value.
-const wheel = (card, n) => card.locator('.wheel').nth(n);
-const spin = (card, n, v) => wheel(card, n).evaluate((w, v) => { w.scrollTop = v * w.clientHeight; w.dispatchEvent(new Event('scroll')); }, v);
+// Reps and RPE are scroll wheels (index 0 = empty). A wheel only scrolls after a tap.
+const wheel = (card, n, f = 'rpe') => card.locator('.wheel[data-field="' + f + '"]').nth(n);
+const scrollTo = (loc, v) => loc.evaluate((w, v) => { w.scrollTop = v * w.clientHeight; w.dispatchEvent(new Event('scroll')); }, v);
+const idle = page => page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))); // tap elsewhere
+const tapSpin = async (loc, v) => {
+  await loc.evaluate(w => w.scrollIntoView({ block: 'center' })); // keep clear of the sticky bars
+  await loc.click({ force: true }); // force: locked wheels are aria-disabled but still tappable
+  await scrollTo(loc, v);
+  await loc.page().waitForTimeout(30);
+  await idle(loc.page());
+};
+const spin = (card, n, v) => tapSpin(wheel(card, n), v);
+const setReps = (card, n, v) => tapSpin(wheel(card, n, 'reps'), v);
+const repsOf = (card, n) => wheel(card, n, 'reps').evaluate(w => +w.dataset.idx);
 const locked = (card, n) => wheel(card, n).evaluate(w => w.parentNode.classList.contains('locked'));
 const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
 
@@ -99,24 +110,39 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     assert.ok(await locked(sumo, 3), 'RPE locked with weight only');
     await spin(sumo, 3, 7); await page.waitForTimeout(50);
     assert.strictEqual(await rpeOf(sumo, 3), 0, 'locked wheel ignores scrolling');
-    await sumo.locator('input[data-field="reps"]').first().fill('3');
+    assert.ok(await page.isVisible('text=Enter weight and reps first'), 'tapping a locked wheel explains why');
+    // an untapped wheel doesn't grab the scroll: page scrolls past it
+    assert.strictEqual(await wheel(sumo, 0, 'reps').evaluate(w => getComputedStyle(w).overflowY), 'hidden', 'idle wheel lets the page scroll');
+    await scrollTo(wheel(sumo, 0, 'reps'), 9); await page.waitForTimeout(50);
+    assert.strictEqual(await repsOf(sumo, 0), 0, 'idle reps wheel ignores scrolling');
+    await setReps(sumo, 0, 3);
+    assert.strictEqual(await repsOf(sumo, 0), 3, 'tap + scroll sets reps');
     assert.ok(!(await locked(sumo, 0)), 'RPE unlocks with weight + reps');
-    await sumo.locator('input[data-field="reps"]').first().fill('');
+    assert.strictEqual(await wheel(sumo, 0).evaluate(w => getComputedStyle(w).overflowY), 'hidden', 'RPE still needs its own tap');
+    await setReps(sumo, 0, 0);
     assert.ok(await locked(sumo, 0), 'RPE relocks when reps cleared');
-    for (let i = 0; i < 3; i++) { await sumo.locator('input[data-field="reps"]').nth(i).fill('3'); await spin(sumo, i, 6 + i); }
+    // tapping an empty reps wheel jumps to last time's reps
+    await wheel(sumo, 0, 'reps').click(); await page.waitForTimeout(50); await idle(page);
+    assert.ok(await repsOf(sumo, 0) >= 6, 'one tap picks last time\'s reps');
+    for (let i = 0; i < 3; i++) { await setReps(sumo, i, 3); await spin(sumo, i, 6 + i); }
     await page.waitForTimeout(50);
     assert.strictEqual(await rpeOf(sumo, 2), 8, 'wheel sets RPE');
+    // Volume: weight × reps × the exercise's multiplier, live
+    assert.ok(/Volume 1,665 lb/.test(await sumo.textContent()), 'per-exercise volume');
+    assert.ok(/Total volume 1,665 lb/.test(await page.textContent('#vol-total')), 'session volume');
     // bodyweight: reps alone unlock RPE
     const push = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Dead Start Pushups' }) });
     assert.ok(await locked(push, 0));
-    await push.locator('input[data-field="reps"]').first().fill('12');
+    await setReps(push, 0, 12);
     assert.ok(!(await locked(push, 0)), 'bodyweight RPE unlocks with reps');
     // a locked RPE is never saved: bench 70×7 @8, then weight cleared → saved as 7 reps, no RPE
     const bench = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'DB Bench Press' }) });
     await bench.locator('input[data-field="weight"]').first().fill('70');
-    await bench.locator('input[data-field="reps"]').first().fill('7');
+    await setReps(bench, 0, 7);
     await spin(bench, 0, 8); await page.waitForTimeout(50);
     assert.strictEqual(await rpeOf(bench, 0), 8);
+    assert.ok(/volume ×4/.test(await bench.textContent()), 'single-single-double counts 4 dumbbell lifts per rep');
+    assert.ok(/Total volume 3,625 lb/.test(await page.textContent('#vol-total')), '1,665 + 70×7×4');
     await bench.locator('input[data-field="weight"]').first().fill('');
     assert.ok(await locked(bench, 0));
 
@@ -148,7 +174,7 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
 
     // Reload mid-workout: in-progress session survives
     await page.reload(); await page.waitForSelector('.ex-title');
-    assert.strictEqual(await sumo.locator('input[data-field="reps"]').nth(2).inputValue(), '3', 'autosave survived reload');
+    assert.strictEqual(await repsOf(sumo, 2), 3, 'autosave survived reload');
     assert.ok(!(await locked(sumo, 0)) && await locked(bench, 0), 'RPE locks restored on reload');
     assert.strictEqual(await rpeOf(sumo, 1), 7, 'wheel value restored on reload');
     await page.clock.fastForward(3000);
@@ -162,7 +188,7 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.evaluate(() => localStorage.clear());
     await page.reload(); await page.waitForSelector('.ex-title');
     assert.ok(await page.isVisible('text=Restored your workout in progress'), 'restore toast');
-    assert.strictEqual(await sumo.locator('input[data-field="reps"]').nth(2).inputValue(), '3', 'sets restored from Sheets');
+    assert.strictEqual(await repsOf(sumo, 2), 3, 'sets restored from Sheets');
     assert.strictEqual(await rpeOf(sumo, 1), 7, 'RPE restored from Sheets');
     assert.strictEqual(await glute.locator('.set-row.running').count(), 1, 'running set timer restored');
     assert.ok(/^5\d:\d\d$/.test(await page.textContent('#wclock-t')), 'workout clock restored');
@@ -192,11 +218,13 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.click('nav [data-tab="history"]');
     await page.click('[data-action="toggle"] >> nth=0');
     assert.ok(await page.isVisible('text=· 51 min'), 'history shows duration');
+    assert.ok(await page.isVisible('text=· 1,665 lb'), 'history shows volume (bench weight was cleared)');
     if (scheme === 'light') await shot('3-history');
 
     await page.click('nav [data-tab="stats"]');
     await page.waitForSelector('#weekly svg');
     assert.ok(await page.isVisible('.tile:has-text("Avg workout")'), 'duration tiles');
+    assert.ok(/K lb|\d lb/.test(await page.textContent('.tile:has-text("Volume lifted")')), 'volume tile');
     await page.selectOption('select[data-action="progressEx"]', 'sumo deadlift');
     await page.waitForSelector('#progress svg .line');
     await page.locator('#progress svg').scrollIntoViewIfNeeded();
@@ -208,7 +236,7 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     // Discarding clears the backup, and a reload doesn't bring it back
     await page.click('nav [data-tab="log"]');
     await page.click('.pick[data-name="Gym Day"]');
-    await page.locator('input[data-field="reps"]').first().fill('5');
+    await tapSpin(page.locator('.wheel[data-field="reps"]').first(), 5);
     await page.clock.fastForward(4000);
     await page.waitForFunction(() => /backed up/.test(document.getElementById('draft-status').textContent));
     await page.click('[data-action="discard"]'); await page.click('[data-action="discard"]');

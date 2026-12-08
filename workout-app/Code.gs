@@ -29,7 +29,21 @@ var LOG_HEADERS = ['Date', 'Session ID', 'Workout', 'Exercise', 'Category', 'Typ
 
 // Exercises tab: one row per exercise name. Category here wins over the copy on each
 // Log row; "Same As" makes an exercise share another one's history (renamed lifts).
-var EXERCISE_HEADERS = ['Exercise', 'Category', 'Same As'];
+var EXERCISE_HEADERS = ['Exercise', 'Category', 'Same As', 'Volume ×'];
+
+/**
+ * Volume × = how many times the logged weight is moved per logged rep, so
+ * volume = weight × reps × this. Weights are logged per dumbbell and reps per side,
+ * so: 2 dumbbells → ×2, each side → ×2, both → ×4. A best guess from the name and
+ * notes fills the column; edit it in the Exercises tab where it's wrong.
+ */
+function defaultVolumeX_(name, notes, perSide) {
+  var n = String(name).toLowerCase(), x = 1;
+  if (/single-single-double/.test(n)) return 4; // R, L, then both = 4 dumbbell lifts per rep
+  if (/^2\s*(db|dumbbells?)\b/.test(n) || /per dumbbell/i.test(notes || '')) x = 2;
+  if (perSide || /single[\s-](leg|arm)\b/.test(n)) x *= 2;
+  return x;
+}
 
 // Links applied when one of these names is first added to the Exercises tab.
 // Only true renames at similar loads; variations stay separate.
@@ -110,6 +124,34 @@ function syncExercises_(sheet, programs, log) {
   programs.forEach(function (p) { want(p.exercise, p.category); });
   for (var i = log.length - 1; i >= 0; i--) want(log[i].exercise, log[i].category); // later rows win
 
+  // What the volume guess needs: Programs notes, and whether reps are logged per side.
+  var hints = {};
+  programs.forEach(function (p) { var k = p.exercise.toLowerCase(); hints[k] = { notes: p.notes, perSide: p.perSide }; });
+  log.forEach(function (r) { var k = r.exercise.toLowerCase(); if (!hints[k]) hints[k] = { notes: '', perSide: r.perSide }; });
+  var guess = function (name) { var h = hints[name.toLowerCase()] || {}; return defaultVolumeX_(name, h.notes, h.perSide); };
+
+  // Older tab without the Volume × column: add it once, with a guess for every row.
+  var head = headerRow_(sheet);
+  if (head.indexOf('Volume ×') < 0) {
+    var lock0 = LockService.getScriptLock();
+    lock0.waitLock(20000);
+    try {
+      head = headerRow_(sheet); // re-check under the lock: another load may have just added it
+      if (head.indexOf('Volume ×') < 0) {
+      var col = head.length + 1; // appended, so no column anyone added gets overwritten
+      sheet.getRange(1, col).setValue('Volume ×').setFontWeight('bold');
+      head.push('Volume ×');
+      var n = sheet.getLastRow() - 1;
+      if (n > 0) {
+        var names = sheet.getRange(2, 1, n, 1).getValues();
+        sheet.getRange(2, col, n, 1).setValues(names.map(function (r) { return [r[0] ? guess(String(r[0])) : '']; }));
+      }
+      }
+    } finally {
+      lock0.releaseLock();
+    }
+  }
+
   var known = {};
   readTable_(sheet).forEach(function (r) { known[str_(r['Exercise']).toLowerCase()] = 1; });
   if (order.every(function (k) { return known[k]; })) return;
@@ -121,9 +163,10 @@ function syncExercises_(sheet, programs, log) {
     readTable_(sheet).forEach(function (r) { known[str_(r['Exercise']).toLowerCase()] = 1; });
     var rows = order.filter(function (k) { return !known[k]; }).map(function (k) {
       var w = wanted[k];
-      return [w.name, w.category || 'Other', SEED_SAME_AS[w.name] || ''];
+      var o = { 'Exercise': w.name, 'Category': w.category || 'Other', 'Same As': SEED_SAME_AS[w.name] || '', 'Volume ×': guess(w.name) };
+      return head.map(function (h) { return h in o ? o[h] : ''; });
     });
-    if (rows.length) sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, EXERCISE_HEADERS.length).setValues(rows);
+    if (rows.length) sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, head.length).setValues(rows);
   } finally {
     lock.releaseLock();
   }
@@ -176,7 +219,7 @@ function getData() {
 
   syncExercises_(sheets.exercises, programs, log);
   var exercises = readTable_(sheets.exercises).map(function (r) {
-    return { exercise: str_(r['Exercise']), category: str_(r['Category']), sameAs: str_(r['Same As']) };
+    return { exercise: str_(r['Exercise']), category: str_(r['Category']), sameAs: str_(r['Same As']), volumeX: num_(r['Volume ×']) };
   }).filter(function (x) { return x.exercise; });
 
   var draftSheet = ss_().getSheetByName(DRAFT_SHEET);
@@ -285,10 +328,15 @@ function clearDraft_(sessionId) {
  * sheet lacks (e.g. "Duration (min)"). Rows are written by header name, so a column
  * someone moved or added by hand stays intact.
  */
-function logHeaders_(sheet) {
+function headerRow_(sheet) {
   var lastCol = Math.max(sheet.getLastColumn(), 1);
   var head = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
   while (head.length && head[head.length - 1] === '') head.pop();
+  return head;
+}
+
+function logHeaders_(sheet) {
+  var head = headerRow_(sheet);
   var missing = LOG_HEADERS.filter(function (h) { return head.indexOf(h) < 0; });
   if (missing.length) {
     sheet.getRange(1, head.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');

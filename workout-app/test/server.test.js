@@ -72,4 +72,29 @@ ctx.saveDraft(draft('D3')); ctx.clearDraft('D4');
 assert.strictEqual(JSON.parse(rt(ctx.getData()).draft).id, 'D3', 'clearing another id leaves the current backup');
 assert.throws(() => ctx.saveDraft('{}'), /Invalid draft/);
 
+// Volume ×: per-exercise multiplier for total volume (2 dumbbells, each side, single-single-double)
+const ex = () => rt(ctx.getData()).exercises;
+const vx = name => ex().find(e => e.exercise === name).volumeX;
+assert.strictEqual(vx('DB Bench Press Single-Single-Double'), 4, 'R + L + both = 4 dumbbell lifts per rep');
+assert.strictEqual(vx('2 DB Front Foot Elevated Split Squat'), 4, '2 dumbbells × each side');
+assert.strictEqual(vx('Single Arm Row Supine Grip'), 2, 'each side');
+assert.strictEqual(vx('Single Leg RDL Stagger Stance with Rotation'), 2, 'single leg');
+assert.strictEqual(vx('2 Dumbbell Push Press'), 2);
+assert.strictEqual(vx('Sumo Deadlift'), 1);
+// an older 3-column Exercises tab (like the live one) gets the column appended once, with guesses, and keeps edits
+const exs = ctx.__sheets.Exercises;
+exs.rows = exs.rows.map(r => r.slice(0, 3));
+exs.rows[1][2] = 'kept';
+assert.strictEqual(vx('2 DB Biceps Curl'), 2, 'guess filled into old tab');
+assert.deepStrictEqual(rt(exs.rows[0]), ['Exercise', 'Category', 'Same As', 'Volume ×']);
+assert.strictEqual(exs.rows[1][2], 'kept');
+const curl = exs.rows.findIndex(r => r[0] === '2 DB Biceps Curl');
+exs.rows[curl][3] = 1; // person edits the multiplier
+rt(ctx.getData());
+assert.strictEqual(vx('2 DB Biceps Curl'), 1, 'edited multiplier kept');
+assert.strictEqual(exs.rows[0].length, 4, 'column added only once');
+// a new exercise from a logged workout gets a guess too
+ctx.saveSession({ id: 'S7', date: '2026-12-06', workout: 'Gym Day', entries: [{ exercise: '2 DB Walking Lunge', category: 'Single Leg', type: 'weight', perSide: true, sets: [{ weight: 30, reps: 8 }] }] });
+assert.strictEqual(vx('2 DB Walking Lunge'), 4);
+
 console.log('server tests passed');

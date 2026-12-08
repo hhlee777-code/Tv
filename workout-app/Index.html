@@ -67,16 +67,18 @@ textarea { min-height: 60px; resize: vertical; }
 .set-row.running input[data-field="seconds"] { border-color: var(--accent); font-weight: 700; }
 .set-row.goal input[data-field="seconds"] { border-color: var(--good); color: var(--good); }
 .wheel-box { position: relative; min-width: 0; }
-.wheel { height: 42px; overflow-y: scroll; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none;
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; touch-action: pan-y; }
+.wheel { height: 42px; overflow-y: hidden; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; touch-action: auto; cursor: pointer; }
+.wheel-box.active .wheel { overflow-y: scroll; touch-action: pan-y; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: var(--surface); }
+.wheel-box:not(.active)::before, .wheel-box:not(.active)::after { opacity: .45; }
 .wheel::-webkit-scrollbar { display: none; }
-.wheel:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.wheel:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .w-item { height: 40px; line-height: 40px; text-align: center; scroll-snap-align: center; scroll-snap-stop: always; white-space: nowrap; }
 .wheel-box::before, .wheel-box::after { position: absolute; right: 6px; font-size: 8px; color: var(--text-2); pointer-events: none; }
 .wheel-box::before { content: '▲'; top: 5px; }
 .wheel-box::after { content: '▼'; bottom: 5px; }
-.set-row.done .wheel { border-color: var(--good); }
-.wheel-box.locked .wheel { overflow-y: hidden; opacity: .35; touch-action: auto; }
+.set-row.done .wheel-box:not(.active) .wheel { border-color: var(--good); }
+.wheel-box.locked .wheel { overflow-y: hidden; opacity: .35; touch-action: auto; cursor: default; }
 .wheel-box.locked::before, .wheel-box.locked::after { opacity: .35; }
 .ex-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .session-head input { max-width: 170px; }
@@ -255,20 +257,59 @@ function fmtNum(n) { return n === null || n === undefined ? '' : (Math.round(n *
 function key(name) { return String(name).trim().toLowerCase(); }
 
 // Exercises tab: per-name category, and "Same As" links that make renamed lifts share history.
-var CAT = {}, SAME = {}, NAMES = {};
+var CAT = {}, SAME = {}, NAMES = {}, VOLX = {};
 function buildCatalog() {
-  CAT = {}; SAME = {}; NAMES = {};
+  CAT = {}; SAME = {}; NAMES = {}; VOLX = {};
   (DATA.exercises || []).forEach(function (x) {
     var k = key(x.exercise);
     NAMES[k] = x.exercise;
     if (x.category) CAT[k] = x.category;
     if (x.sameAs) { SAME[k] = key(x.sameAs); if (!NAMES[SAME[k]]) NAMES[SAME[k]] = x.sameAs; }
+    if (x.volumeX !== null && x.volumeX !== undefined) VOLX[k] = x.volumeX;
   });
 }
 function liftKey(name) {
   var k = key(name), seen = {};
   while (SAME[k] && !seen[k]) { seen[k] = 1; k = SAME[k]; }
   return k;
+}
+// Volume: weight × reps × "Volume ×" from the Exercises tab (2 dumbbells → ×2, each side → ×2).
+// Exercises not in the tab yet (added mid-workout) get the same guess the sheet would make.
+function guessVolumeX(name, perSide) {
+  var n = String(name).toLowerCase(), x = 1;
+  var p = ((DATA && DATA.programs) || []).filter(function (q) { return key(q.exercise) === key(name); })[0];
+  if (/single-single-double/.test(n)) return 4;
+  if (/^2\s*(db|dumbbells?)\b/.test(n) || /per dumbbell/i.test(p ? p.notes : '')) x = 2;
+  if (perSide || (p && p.perSide) || /single[\s-](leg|arm)\b/.test(n)) x *= 2;
+  return x;
+}
+function volumeX(name, perSide) {
+  var k = key(name);
+  if (VOLX[k] !== undefined) return VOLX[k];
+  if (VOLX[liftKey(name)] !== undefined) return VOLX[liftKey(name)];
+  return guessVolumeX(name, perSide);
+}
+function setVolume(type, name, perSide, weight, reps) {
+  var w = num(weight), r = num(reps);
+  return type === 'weight' && w > 0 && r > 0 ? w * r * volumeX(name, perSide) : 0;
+}
+function fmtBig(n) {
+  n = Math.round(n || 0);
+  return n >= 100000 ? Math.round(n / 1000) + 'K' : n >= 10000 ? (n / 1000).toFixed(1) + 'K' : n.toLocaleString();
+}
+function entryVolume(e) {
+  return e.sets.reduce(function (a, st) { return a + setVolume(e.type, e.exercise, e.perSide, st.weight, st.reps); }, 0);
+}
+function updateVolumes() {
+  if (!active || !DATA) return;
+  var total = 0;
+  active.entries.forEach(function (e, i) {
+    var v = entryVolume(e); total += v;
+    var el = document.getElementById('vol-' + i);
+    if (el) el.textContent = v ? 'Volume ' + fmtBig(v) + ' ' + DATA.unit : '';
+  });
+  var t = document.getElementById('vol-total');
+  if (t) t.innerHTML = 'Total volume <b>' + esc(fmtBig(total)) + ' ' + esc(DATA.unit) + '</b>';
 }
 function catOf(name, fallback) { return CAT[key(name)] || CAT[liftKey(name)] || fallback || 'Other'; }
 function num(v) { if (v === '' || v === null || v === undefined) return null; var n = Number(v); return isFinite(n) ? n : null; }
@@ -304,6 +345,7 @@ function buildIndex() {
   DATA.log.forEach(function (r) {
     var s = sessions[r.sessionId] || (sessions[r.sessionId] = { id: r.sessionId, date: r.date, workout: r.workout, rows: [], loggedAt: r.loggedAt, durationMin: null });
     if (r.durationMin) s.durationMin = Math.max(s.durationMin || 0, r.durationMin);
+    s.volume = (s.volume || 0) + setVolume(r.type, r.exercise, r.perSide, r.weight, r.reps);
     s.rows.push(r);
   });
   var list = Object.keys(sessions).map(function (k) { return sessions[k]; });
@@ -548,7 +590,8 @@ function render() {
   else html += renderStats();
   document.getElementById('app').innerHTML = html;
   if (tab === 'stats' && DATA) bindCharts();
-  if (tab === 'log' && active) { initWheels(); showDraftStatus(); }
+  activeWheel = null; clearTimeout(wheelIdle);
+  if (tab === 'log' && active) { initWheels(); showDraftStatus(); updateVolumes(); }
   if (active && active.timer) ensureTicking();
 }
 
@@ -578,28 +621,60 @@ function setHeader(type, goal) {
   return '<div class="set-row c2 head"><span class="n">Set</span><span>Reps</span><span>RPE</span></div>';
 }
 
-// RPE wheel: drag the box up/down to roll "–", 1 … 10 (snaps to one value; "–" = not rated).
-function effortHtml(i, j, val, last, locked) {
-  var v = num(val), idx = v === null ? 0 : Math.max(1, Math.min(10, Math.round(v)));
-  var items = '<div class="w-item muted">' + (num(last) !== null ? '– (' + fmtNum(num(last)) + ')' : '–') + '</div>';
-  for (var n = 1; n <= 10; n++) items += '<div class="w-item">' + n + '</div>';
+// Wheels for reps and RPE: roll "–", 1 … max (snaps to one value; "–" = blank).
+// Idle wheels don't scroll, so a swipe over one scrolls the page. Tap a wheel to
+// turn it on (blue outline); it turns off on a tap elsewhere, a second tap, or a
+// short pause. An empty reps wheel jumps to last time's reps when tapped.
+var REPS_MAX = 60;
+function wheelHtml(i, j, field, val, last, locked) {
+  var max = field === 'rpe' ? 10 : REPS_MAX;
+  var v = num(val), idx = v === null ? 0 : Math.max(1, Math.min(max, Math.round(v)));
+  var lastN = num(last);
+  var items = '<div class="w-item muted">' + (lastN !== null ? '– (' + fmtNum(lastN) + ')' : '–') + '</div>';
+  for (var n = 1; n <= max; n++) items += '<div class="w-item">' + n + '</div>';
   return '<div class="wheel-box' + (locked ? ' locked' : '') + '"' + (locked ? ' title="Enter the set first"' : '') + '><div class="wheel" tabindex="' + (locked ? -1 : 0) +
-    '" role="spinbutton" aria-valuemin="1" aria-valuemax="10" aria-disabled="' + !!locked + '"' +
-    (idx ? ' aria-valuenow="' + idx + '"' : '') + ' aria-label="Set ' + (j + 1) + ' RPE" data-ex="' + i + '" data-set="' + j +
-    '" data-idx="' + idx + '">' + items + '</div></div>';
+    '" role="spinbutton" aria-valuemin="1" aria-valuemax="' + max + '" aria-disabled="' + !!locked + '"' +
+    (idx ? ' aria-valuenow="' + idx + '"' : '') + ' aria-label="Set ' + (j + 1) + (field === 'rpe' ? ' RPE' : ' reps') + ', tap to change" data-ex="' + i + '" data-set="' + j +
+    '" data-field="' + field + '" data-max="' + max + '" data-idx="' + idx + '"' +
+    (field === 'reps' && lastN !== null ? ' data-suggest="' + Math.min(max, Math.round(lastN)) + '"' : '') + '>' + items + '</div></div>';
 }
 function initWheels() {
   app.querySelectorAll('.wheel').forEach(function (w) { w.scrollTop = +w.dataset.idx * w.clientHeight; });
 }
+var activeWheel = null, wheelIdle = null;
+function activateWheel(w) {
+  deactivateWheel();
+  if (w.parentNode.classList.contains('locked')) { toast('Enter weight and reps first'); return; }
+  activeWheel = w; w.parentNode.classList.add('active');
+  if (w.dataset.idx === '0' && w.dataset.suggest) w.scrollTop = +w.dataset.suggest * w.clientHeight; // one tap = same as last time
+  armWheelIdle();
+}
+function deactivateWheel() {
+  clearTimeout(wheelIdle);
+  if (!activeWheel) return;
+  var w = activeWheel; activeWheel = null;
+  if (w.isConnected) { w.parentNode.classList.remove('active'); w.scrollTop = +w.dataset.idx * w.clientHeight; }
+}
+function armWheelIdle() { clearTimeout(wheelIdle); wheelIdle = setTimeout(deactivateWheel, 2500); }
 var wheelSave;
 function readWheel(w) {
   if (!w.isConnected || !w.clientHeight || !active) return; // ignore boxes replaced by a re-render
-  if (w.parentNode.classList.contains('locked')) { w.scrollTop = +w.dataset.idx * w.clientHeight; return; } // RPE waits for the set
-  var idx = Math.max(0, Math.min(10, Math.round(w.scrollTop / w.clientHeight)));
+  if (w !== activeWheel) { w.scrollTop = +w.dataset.idx * w.clientHeight; return; } // idle or locked: hold the value
+  armWheelIdle();
+  var max = +w.dataset.max;
+  var idx = Math.max(0, Math.min(max, Math.round(w.scrollTop / w.clientHeight)));
   if (String(idx) === w.dataset.idx) return;
   w.dataset.idx = idx;
   if (idx) w.setAttribute('aria-valuenow', idx); else w.removeAttribute('aria-valuenow');
-  active.entries[+w.dataset.ex].sets[+w.dataset.set].rpe = idx ? String(idx) : '';
+  var i = +w.dataset.ex, j = +w.dataset.set, field = w.dataset.field;
+  var entry = active.entries[i];
+  entry.sets[j][field] = idx ? String(idx) : '';
+  if (field === 'reps') {
+    gateRpe(i, j);
+    var row = w.closest('.set-row');
+    if (row) row.classList.toggle('done', num(entry.sets[j].reps) !== null);
+  }
+  updateVolumes();
   clearTimeout(wheelSave); wheelSave = setTimeout(persist, 150);
 }
 
@@ -616,10 +691,10 @@ function setRow(e, i, s, j, prev) {
     (e.type === 'time' && goal && num(s.seconds) >= goal ? ' goal' : '');
   var h = '<div class="' + cls + '"><span class="n">' + (j + 1) + '</span>';
   var lockRpe = !rpeReady(e.type, s);
-  if (e.type === 'weight') h += inputHtml(i, j, 'weight', s.weight, p.weight) + inputHtml(i, j, 'reps', s.reps, p.reps) + effortHtml(i, j, s.rpe, p.rpe, lockRpe);
+  if (e.type === 'weight') h += inputHtml(i, j, 'weight', s.weight, p.weight) + wheelHtml(i, j, 'reps', s.reps, p.reps) + wheelHtml(i, j, 'rpe', s.rpe, p.rpe, lockRpe);
   else if (e.type === 'time') h += inputHtml(i, j, 'weight', s.weight, p.weight) + inputHtml(i, j, 'seconds', s.seconds, p.seconds) +
     '<button class="timer-btn" data-action="timer" data-ex="' + i + '" data-set="' + j + '" aria-label="' + (running ? 'Pause' : 'Start') + ' timer for set ' + (j + 1) + '">' + (running ? '❚❚' : '▶') + '</button>';
-  else h += inputHtml(i, j, 'reps', s.reps, p.reps) + effortHtml(i, j, s.rpe, p.rpe, lockRpe);
+  else h += wheelHtml(i, j, 'reps', s.reps, p.reps) + wheelHtml(i, j, 'rpe', s.rpe, p.rpe, lockRpe);
   return h + '</div>';
 }
 
@@ -634,8 +709,9 @@ function renderSession() {
   h += '<div class="spread session-head"><h1 style="margin-bottom:6px">' + esc(s.workout) + '</h1></div>' +
     '<div class="row" style="margin-bottom:6px"><label class="muted small" for="sdate">Date</label>' +
     '<input id="sdate" type="date" data-session="date" value="' + esc(s.date) + '" style="max-width:170px"></div>' +
+    '<div class="small" id="vol-total" style="margin:8px 2px 0"></div>' +
     '<div class="muted small" id="draft-status" style="margin:4px 2px 0"></div>' +
-    '<p class="muted small" style="margin:4px 2px 0">Gray numbers are last time\'s. Only sets with reps or seconds get saved. RPE unlocks once the set is in: drag the box up or down, 1–10 (8 = 2 reps left in the tank).</p>';
+    '<p class="muted small" style="margin:4px 2px 0">Gray numbers are last time\'s. Only sets with reps or seconds get saved. Tap a reps or RPE box, then drag it up or down; swipe elsewhere to scroll. RPE unlocks once the set is in (8 = 2 reps left in the tank).</p>';
   var group = null;
   s.entries.forEach(function (e, i) {
     if (e.group && e.group !== group) { group = e.group; h += '<div class="group-label">' + esc(group) + '</div>'; }
@@ -643,14 +719,15 @@ function renderSession() {
     var hint = progressionHint(e, last);
     h += '<div class="card"><div class="spread"><div><div class="ex-title">' + esc(e.exercise) + '</div>' +
       '<div class="ex-meta"><span class="chip">' + esc(e.category) + '</span> ' +
-      esc((e.target ? e.sets.length + ' × ' + e.target : '') + (e.perSide ? ' · each side' : '')) + '</div></div></div>';
+      esc((e.target ? e.sets.length + ' × ' + e.target : '') + (e.perSide ? ' · each side' : '') +
+        (e.type === 'weight' && volumeX(e.exercise, e.perSide) !== 1 ? ' · volume ×' + fmtNum(volumeX(e.exercise, e.perSide)) : '')) + '</div></div></div>';
     if (e.progNotes) h += '<div class="ex-meta" style="margin-top:6px">' + esc(e.progNotes) + '</div>';
     var asName = last && key(last.rows[0].exercise) !== key(e.exercise) ? ' · as ' + last.rows[0].exercise : '';
     if (last) h += '<div class="last"><span class="muted">Last (' + esc(shortDate(last.date) + asName) + '):</span> ' +
       esc(last.rows.map(describeSet).join(', ')) + (hint ? '<div class="hint">' + esc(hint) + '</div>' : '') + '</div>';
     h += '<div class="sets">' + setHeader(e.type, goalSeconds(e));
     e.sets.forEach(function (st, j) { h += setRow(e, i, st, j, last && last.rows[j]); });
-    h += '</div><div class="ex-actions">' +
+    h += '</div>' + (e.type === 'weight' ? '<div class="muted small" id="vol-' + i + '" style="text-align:right"></div>' : '') + '<div class="ex-actions">' +
       '<button class="link" data-action="addset" data-ex="' + i + '">+ Set</button>' +
       (e.sets.length > 1 ? '<button class="link" data-action="delset" data-ex="' + i + '">− Set</button>' : '') +
       (e.options.length > 1 ? '<button class="link" data-action="swap" data-ex="' + i + '">⇄ Swap to ' + esc(e.options[(e.opt + 1) % e.options.length].exercise) + '</button>' : '') +
@@ -689,7 +766,7 @@ function renderHistory() {
     s.rows.forEach(function (r) { if (!byName[r.exercise]) { byName[r.exercise] = []; exs.push(r.exercise); } byName[r.exercise].push(r); });
     var open = openSessions[s.id];
     h += '<div class="card"><div class="spread" data-action="toggle" data-id="' + esc(s.id) + '" style="cursor:pointer"><div><b>' + esc(s.workout) + '</b>' +
-      '<div class="muted small">' + esc(longDate(s.date)) + ' · ' + exs.length + ' exercises · ' + s.rows.length + ' sets' + (s.durationMin ? ' · ' + esc(fmtMin(s.durationMin)) : '') + '</div></div><span class="muted">' + (open ? '▴' : '▾') + '</span></div>';
+      '<div class="muted small">' + esc(longDate(s.date)) + ' · ' + exs.length + ' exercises · ' + s.rows.length + ' sets' + (s.durationMin ? ' · ' + esc(fmtMin(s.durationMin)) : '') + (s.volume ? ' · ' + esc(fmtBig(s.volume) + ' ' + DATA.unit) : '') + '</div></div><span class="muted">' + (open ? '▴' : '▾') + '</span></div>';
     if (open) {
       h += '<div class="hist-sets">';
       exs.forEach(function (n) {
@@ -753,6 +830,10 @@ function renderStats() {
     ? tile('Time training', fmtMin(mins), 'across ' + timed.length + ' timed workout' + (timed.length > 1 ? 's' : '')) +
       tile('Avg workout', fmtMin(mins / timed.length), 'start to finish')
     : tile('Time training', '–', 'tracked from your next workout') + tile('Avg workout', '–', '');
+  var lifted = sl.sessions.filter(function (s) { return s.volume; });
+  var vol = lifted.reduce(function (a, s) { return a + s.volume; }, 0);
+  h += tile('Volume lifted', vol ? fmtBig(vol) + ' ' + DATA.unit : '–', 'weight × reps, counting dumbbells & sides') +
+    tile('Avg volume', lifted.length ? fmtBig(vol / lifted.length) + ' ' + DATA.unit : '–', 'per workout');
   h += '</div>';
 
   h += '<h2>Workouts per week</h2><div class="card"><div id="weekly"></div></div>';
@@ -925,8 +1006,13 @@ app.addEventListener('scroll', function (e) {
 app.addEventListener('keydown', function (e) {
   var w = e.target; if (!w.classList || !w.classList.contains('wheel') || w.parentNode.classList.contains('locked')) return;
   var d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-  if (d) { e.preventDefault(); w.scrollTop += d * w.clientHeight; }
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (w === activeWheel) deactivateWheel(); else activateWheel(w); return; }
+  if (d) { e.preventDefault(); if (w !== activeWheel) activateWheel(w); if (w === activeWheel) w.scrollTop += d * w.clientHeight; }
 });
+// Tap anywhere else turns the active wheel off.
+document.addEventListener('pointerdown', function (e) {
+  if (activeWheel && !(e.target.closest && e.target.closest('.wheel') === activeWheel)) deactivateWheel();
+}, true);
 
 app.addEventListener('input', function (e) {
   var t = e.target;
@@ -956,6 +1042,7 @@ app.addEventListener('input', function (e) {
   }
   if (f === 'weight') delete entry.sets[j].autoW;
   gateRpe(i, j);
+  updateVolumes();
   var row = t.closest('.set-row');
   if (row) {
     row.classList.toggle('done', num(entry.sets[j].reps) !== null || num(entry.sets[j].seconds) !== null);
@@ -968,9 +1055,10 @@ app.addEventListener('input', function (e) {
 // Lock/unlock a set's RPE box as weight and reps come and go. A typed RPE is kept
 // (just greyed out) if reps are cleared to fix a typo, and isn't saved while locked.
 function gateRpe(i, j) {
-  var w = app.querySelector('.wheel[data-ex="' + i + '"][data-set="' + j + '"]');
+  var w = app.querySelector('.wheel[data-field="rpe"][data-ex="' + i + '"][data-set="' + j + '"]');
   if (!w) return;
   var ok = rpeReady(active.entries[i].type, active.entries[i].sets[j]);
+  if (!ok && w === activeWheel) deactivateWheel();
   w.parentNode.classList.toggle('locked', !ok);
   w.tabIndex = ok ? 0 : -1;
   w.setAttribute('aria-disabled', String(!ok));
@@ -982,6 +1070,8 @@ app.addEventListener('change', function (e) {
 });
 
 app.addEventListener('click', function (e) {
+  var wh = e.target.closest('.wheel');
+  if (wh) { if (wh === activeWheel) deactivateWheel(); else activateWheel(wh); return; }
   var b = e.target.closest('[data-action]'); if (!b || b.tagName === 'SELECT') return;
   var a = b.dataset.action, i = b.dataset.ex !== undefined ? +b.dataset.ex : null;
   if (a !== 'discard' && a !== 'delsession') confirmDelete = null;
