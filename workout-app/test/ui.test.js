@@ -98,7 +98,10 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     // Start a workout and log some sets
     await page.click('.pick[data-name="Gym or Coop Day"]');
     await page.waitForSelector('.ex-title');
-    assert.ok(await page.isVisible('text=Last ('), 'shows last-time performance');
+    assert.ok(await page.isVisible('text=Last time,'), 'shows last-time performance');
+    assert.ok(await page.isVisible('.tip'), 'first-run tip');
+    await page.click('[data-action="tip-done"]');
+    assert.strictEqual(await page.locator('.tip').count(), 0, 'tip dismissed');
     // Whole-workout clock: starts on open, pauses, and can be corrected
     await page.clock.fastForward(125000);
     await page.waitForFunction(() => /^2:0\d$/.test(document.getElementById('wclock-t').textContent));
@@ -153,8 +156,9 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.waitForTimeout(50);
     assert.strictEqual(await rpeOf(sumo, 2), 8, 'wheel sets RPE');
     // Volume: weight × reps × the exercise's multiplier, live
-    assert.ok(/Volume 1,665 lb/.test(await sumo.textContent()), 'per-exercise volume');
-    assert.ok(/Total volume 1,665 lb/.test(await page.textContent('#vol-total')), 'session volume');
+    assert.ok(/1,665 lb/.test(await sumo.locator('.ex-vol').textContent()), 'per-exercise volume');
+    assert.ok(/^1,665 lb lifted$/.test(await page.textContent('#vol-total')), 'session volume');
+    assert.strictEqual(await page.textContent('#sets-done'), '3 of 24 sets', 'sets tally in the timer band');
     // bodyweight: reps alone unlock RPE
     const push = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Dead Start Pushups' }) });
     assert.ok(await locked(push, 0));
@@ -166,15 +170,15 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await setReps(bench, 0, 7);
     await spin(bench, 0, 8); await page.waitForTimeout(50);
     assert.strictEqual(await rpeOf(bench, 0), 8);
-    assert.ok(/volume ×4/.test(await bench.textContent()), 'single-single-double counts 4 dumbbell lifts per rep');
-    assert.ok(/Total volume 3,625 lb/.test(await page.textContent('#vol-total')), '1,665 + 70×7×4');
+    assert.ok(/Volume ×4/.test(await bench.textContent()), 'single-single-double counts 4 dumbbell lifts per rep');
+    assert.ok(/^3,625 lb lifted$/.test(await page.textContent('#vol-total')), '1,665 + 70×7×4');
     await bench.locator('input[data-field="weight"]').first().fill('');
     assert.ok(await locked(bench, 0));
 
     // Timer on a timed exercise (target 30s)
     const glute = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Glute Bridge Walkouts' }) });
     const gSec = n => glute.locator('input[data-field="seconds"]').nth(n);
-    assert.ok(await glute.locator('text=Sec · goal 30').isVisible(), 'shows goal');
+    assert.ok(await glute.locator('text=Sec (goal 30)').isVisible(), 'shows goal');
     await glute.locator('.timer-btn').first().click();
     assert.ok(await glute.locator('.set-row.running').count() === 1, 'timer running');
     await page.clock.fastForward(31000);
@@ -208,7 +212,7 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
 
     // Backup to Sheets: written a few seconds after a change; restores the workout if the phone's copy is gone
     await page.clock.fastForward(4000);
-    await page.waitForFunction(() => /backed up to Google Sheets/.test(document.getElementById('draft-status').textContent));
+    await page.waitForFunction(() => /Backed up to Google Sheets/.test(document.getElementById('draft-status').textContent));
     const draftId = await page.evaluate(() => JSON.parse(__sheets._Draft.rows[0][0]).id);
     await page.evaluate(() => localStorage.clear());
     await page.reload(); await page.waitForSelector('.ex-title');
@@ -242,8 +246,8 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
 
     await page.click('nav [data-tab="history"]');
     await page.click('[data-action="toggle"] >> nth=0');
-    assert.ok(await page.isVisible('text=· 51 min'), 'history shows duration');
-    assert.ok(await page.isVisible('text=· 1,665 lb'), 'history shows volume (bench weight was cleared)');
+    assert.ok(await page.isVisible('.hist-head .figs:has-text("in 51 min")'), 'history shows duration');
+    assert.ok(await page.isVisible('.hist-head .figs:has-text("1,665 lb")'), 'history shows volume (bench weight was cleared)');
     if (scheme === 'light') await shot('3-history');
 
     await page.click('nav [data-tab="stats"]');
@@ -263,7 +267,7 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.click('.pick[data-name="Gym Day"]');
     await tapSpin(page.locator('.wheel[data-field="reps"]').first(), 5);
     await page.clock.fastForward(4000);
-    await page.waitForFunction(() => /backed up/.test(document.getElementById('draft-status').textContent));
+    await page.waitForFunction(() => /Backed up/.test(document.getElementById('draft-status').textContent));
     await page.click('[data-action="discard"]'); await page.click('[data-action="discard"]');
     await page.waitForSelector('.pick');
     await page.waitForFunction(() => __sheets._Draft.rows[0][0] === '');

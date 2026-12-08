@@ -11,8 +11,8 @@ Deployment history: v3 = Exercises tab / Same As / RPE wheel (built on the owner
 RPE locked until the set is entered, and a stopwatch for timed sets; v5 (2026-12-07) = v4 plus the workout clock and the
 `Duration (min)` Log column; v6 = v5 plus the in-progress backup (hidden `_Draft` tab); v7 (2026-12-08) = v6 plus tap-to-scroll reps/RPE wheels and
 total volume (adds a `Volume ×` column to the Exercises tab on first load); v8 = v7 with swipes that start on a wheel
-scrolling the page again. This folder matches v8.
-**To roll back:** point the deployment at the previous version (v7, v6, v4, or v3) (Deploy → Manage deployments → ✏️ → Version 3).
+scrolling the page again; v9 = v8 with the visual redesign (timer band, Barlow type, new copy). This folder matches v9.
+**To roll back:** point the deployment at the previous version (v8, v7, v6, v4, or v3) (Deploy → Manage deployments → ✏️ → Version 3).
 
 **To ship a change:** first pull the live code and check it still matches this folder (it may have been edited elsewhere). Then:
 - clasp: `.clasp.json` = `{"scriptId":"1UGTVyHBVBpjAOeZMMg-fN_L9TvF3jlFhdBluNYh1KPPFxJO3l_qIIDys","rootDir":"."}`,
