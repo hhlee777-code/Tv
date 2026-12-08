@@ -57,24 +57,24 @@ var SEED_SAME_AS = {
 // Type: weight = load × reps (+RPE) · bodyweight = reps (+RPE) · time = seconds (+optional load)
 var SEED_PROGRAMS = [
   // Workout, Group, Exercise, Category, Type, Sets, Target, Per Side, Notes, Alternative For
-  ['Gym Day', 'Prep (superset OK)', 'Side Plank Hip Dips (elbow plank)', 'Core', 'bodyweight', 2, '6-8', 'Yes', 'When it gets easy, elevate your feet more', ''],
-  ['Gym Day', 'Prep (superset OK)', 'Scap Pullups', 'Pull', 'bodyweight', 2, '6-8', '', '', ''],
-  ['Gym Day', 'Main', 'Seated Lat Pull', 'Pull', 'weight', 3, '6-8 @ RPE 8', '', '', ''],
-  ['Gym Day', 'Main', 'Heels Elevated Goblet Squat', 'Squat', 'weight', 4, '6-8 @ RPE 8', '', '2 sec down, 1 sec pause at bottom, fast up', ''],
-  ['Gym Day', 'Main', '2 Dumbbell Push Press', 'Push', 'weight', 3, '8-10', '', 'Weight = per dumbbell', ''],
-  ['Gym Day', 'Main', 'Single Leg RDL Stagger Stance with Rotation', 'Hinge', 'weight', 3, '8-10 @ RPE 8', '', '', ''],
-  ['Gym Day', 'Superset', 'Seated Rear Delt Fly', 'Shoulders', 'weight', 3, '12', '', '', ''],
-  ['Gym Day', 'Superset', 'Seated DB Front Raise', 'Shoulders', 'weight', 3, '12', '', '', ''],
+  ['Squat & Press', 'Prep (superset OK)', 'Side Plank Hip Dips (elbow plank)', 'Core', 'bodyweight', 2, '6-8', 'Yes', 'When it gets easy, elevate your feet more', ''],
+  ['Squat & Press', 'Prep (superset OK)', 'Scap Pullups', 'Pull', 'bodyweight', 2, '6-8', '', '', ''],
+  ['Squat & Press', 'Main', 'Seated Lat Pull', 'Pull', 'weight', 3, '6-8 @ RPE 8', '', '', ''],
+  ['Squat & Press', 'Main', 'Heels Elevated Goblet Squat', 'Squat', 'weight', 4, '6-8 @ RPE 8', '', '2 sec down, 1 sec pause at bottom, fast up', ''],
+  ['Squat & Press', 'Main', '2 Dumbbell Push Press', 'Push', 'weight', 3, '8-10', '', 'Weight = per dumbbell', ''],
+  ['Squat & Press', 'Main', 'Single Leg RDL Stagger Stance with Rotation', 'Hinge', 'weight', 3, '8-10 @ RPE 8', '', '', ''],
+  ['Squat & Press', 'Superset', 'Seated Rear Delt Fly', 'Shoulders', 'weight', 3, '12', '', '', ''],
+  ['Squat & Press', 'Superset', 'Seated DB Front Raise', 'Shoulders', 'weight', 3, '12', '', '', ''],
 
-  ['Gym or Coop Day', 'Prep (superset OK)', 'Glute Bridge Walkouts', 'Glutes', 'time', 2, '30s', '', 'Start with bodyweight', ''],
-  ['Gym or Coop Day', 'Prep (superset OK)', 'Med Ball Overhead Slam + Chest Slam', 'Power', 'time', 2, '30s', '', '', ''],
-  ['Gym or Coop Day', 'Prep (superset OK)', 'Dead Start Pushups', 'Push', 'bodyweight', 2, 'AMAP', '', 'Coop swap for med ball slams', 'Med Ball Overhead Slam + Chest Slam'],
-  ['Gym or Coop Day', 'Main', 'Sumo Deadlift', 'Hinge', 'weight', 5, '3 @ RPE 6→8', '', 'Work up from RPE 6 to RPE 8 (last reps much slower, 1-2 left if you really fought)', ''],
-  ['Gym or Coop Day', 'Main', 'DB Bench Press Single-Single-Double', 'Push', 'weight', 3, '6-8', '', 'R-L-both = 1 rep. Weight = per dumbbell', ''],
-  ['Gym or Coop Day', 'Main', '2 DB Front Foot Elevated Split Squat', 'Single Leg', 'weight', 3, '10-12', 'Yes', '3 sec lowering. Weight = per dumbbell', ''],
-  ['Gym or Coop Day', 'Main', 'Single Arm Row Supine Grip', 'Pull', 'weight', 3, '10-12', 'Yes', '', ''],
-  ['Gym or Coop Day', 'Superset (15-30s rest)', '2 DB Biceps Curl', 'Arms', 'weight', 3, '12', '', '2-4 sets. Weight you could do 15 with', ''],
-  ['Gym or Coop Day', 'Superset (15-30s rest)', 'Skull Crushers', 'Arms', 'weight', 3, '12', '', '2-4 sets. Weight you could do 15 with', '']
+  ['Deadlift & Bench', 'Prep (superset OK)', 'Glute Bridge Walkouts', 'Glutes', 'time', 2, '30s', '', 'Start with bodyweight', ''],
+  ['Deadlift & Bench', 'Prep (superset OK)', 'Med Ball Overhead Slam + Chest Slam', 'Power', 'time', 2, '30s', '', '', ''],
+  ['Deadlift & Bench', 'Prep (superset OK)', 'Dead Start Pushups', 'Push', 'bodyweight', 2, 'AMAP', '', 'Coop swap for med ball slams', 'Med Ball Overhead Slam + Chest Slam'],
+  ['Deadlift & Bench', 'Main', 'Sumo Deadlift', 'Hinge', 'weight', 5, '3 @ RPE 6→8', '', 'Work up from RPE 6 to RPE 8 (last reps much slower, 1-2 left if you really fought)', ''],
+  ['Deadlift & Bench', 'Main', 'DB Bench Press Single-Single-Double', 'Push', 'weight', 3, '6-8', '', 'R-L-both = 1 rep. Weight = per dumbbell', ''],
+  ['Deadlift & Bench', 'Main', '2 DB Front Foot Elevated Split Squat', 'Single Leg', 'weight', 3, '10-12', 'Yes', '3 sec lowering. Weight = per dumbbell', ''],
+  ['Deadlift & Bench', 'Main', 'Single Arm Row Supine Grip', 'Pull', 'weight', 3, '10-12', 'Yes', '', ''],
+  ['Deadlift & Bench', 'Superset (15-30s rest)', '2 DB Biceps Curl', 'Arms', 'weight', 3, '12', '', '2-4 sets. Weight you could do 15 with', ''],
+  ['Deadlift & Bench', 'Superset (15-30s rest)', 'Skull Crushers', 'Arms', 'weight', 3, '12', '', '2-4 sets. Weight you could do 15 with', '']
 ];
 
 function doGet() {
@@ -184,6 +184,7 @@ function getData() {
   var sheets = ensureSheets_();
   var tz = ss_().getSpreadsheetTimeZone();
   repairTargets_(sheets.programs, tz);
+  renameWorkouts_(sheets.programs);
 
   var programs = readTable_(sheets.programs).map(function (r) {
     return {
@@ -402,6 +403,33 @@ function normType_(v) {
   if (t.indexOf('time') === 0 || t === 'seconds') return 'time';
   if (t.indexOf('body') === 0 || t === 'bw' || t === 'reps') return 'bodyweight';
   return 'weight';
+}
+
+/**
+ * One-time rename of the original workout names to names that say what each day trains.
+ * Only the Programs tab changes; logged sessions keep their old name, and the app matches
+ * them to their workout by exercises. Done once (marked in the hidden _Draft tab), so a
+ * name you set yourself later is never touched.
+ */
+var WORKOUT_RENAMES = { 'Gym Day': 'Squat & Press', 'Gym or Coop Day': 'Deadlift & Bench' };
+var RENAME_MARK = 'renamed-workouts-v1';
+function renameWorkouts_(sheet) {
+  var mark = draftSheet_().getRange(1, 4);
+  if (str_(mark.getValue()) === RENAME_MARK) return;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (str_(mark.getValue()) === RENAME_MARK) return;
+    var col = headerRow_(sheet).indexOf('Workout') + 1, n = sheet.getLastRow() - 1;
+    if (col && n > 0) {
+      var rng = sheet.getRange(2, col, n, 1), vals = rng.getValues(), changed = false;
+      vals = vals.map(function (r) { var to = WORKOUT_RENAMES[str_(r[0])]; if (to) { changed = true; return [to]; } return r; });
+      if (changed) rng.setValues(vals);
+    }
+    mark.setValue(RENAME_MARK);
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function isDate_(v) { return v !== null && typeof v === 'object' && typeof v.getTime === 'function'; }

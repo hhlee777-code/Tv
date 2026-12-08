@@ -9,7 +9,16 @@ const rt = v => JSON.parse(JSON.stringify(v)); // google.script.run serializes l
 ctx.setup(); ctx.setup(); // idempotent
 let d = rt(ctx.getData());
 assert.strictEqual(d.programs.length, 17);
-assert.deepStrictEqual([...new Set(d.programs.map(p => p.workout))], ['Gym Day', 'Gym or Coop Day']);
+assert.deepStrictEqual([...new Set(d.programs.map(p => p.workout))], ['Squat & Press', 'Deadlift & Bench']);
+{ // a sheet with the original names (the live one) is renamed once; a name set later is left alone
+  const P = ctx.__sheets.Programs.rows, old = { 'Squat & Press': 'Gym Day', 'Deadlift & Bench': 'Gym or Coop Day' };
+  P.slice(1).forEach(r => { r[0] = old[r[0]]; });
+  ctx.__sheets._Draft.rows[0][3] = '';
+  assert.deepStrictEqual([...new Set(rt(ctx.getData()).programs.map(p => p.workout))], ['Squat & Press', 'Deadlift & Bench'], 'renamed');
+  P[1][0] = 'Gym Day';
+  assert.strictEqual(rt(ctx.getData()).programs[0].workout, 'Gym Day', 'later renames by the person are kept');
+  P[1][0] = 'Squat & Press';
+}
 assert.strictEqual(d.programs.find(p => p.exercise === 'Dead Start Pushups').altFor, 'Med Ball Overhead Slam + Chest Slam');
 assert.strictEqual(d.programs.find(p => p.exercise === 'Glute Bridge Walkouts').type, 'time');
 // Rep ranges stay text: "6-8" is not June 8

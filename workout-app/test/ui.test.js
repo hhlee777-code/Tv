@@ -23,7 +23,7 @@ setup();
   var start = new Date(); start.setDate(start.getDate() - 84);
   for (var d = new Date(start); d < new Date(Date.now() - 864e5); d.setDate(d.getDate() + 1)) {
     if (days.indexOf(d.getDay()) < 0 || (n % 7 === 4 && d.getDay() === 5)) { continue; }
-    var w = n % 2 ? 'Gym or Coop Day' : 'Gym Day', k = Math.floor(n / 2); n++;
+    var w = n % 2 ? 'Deadlift & Bench' : 'Squat & Press', k = Math.floor(n / 2); n++;
     var ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     var entries = plans.filter(function (p) { return p.workout === w && !p.altFor; }).map(function (p, i) {
       var base = { 'Sumo Deadlift': 135, 'Seated Lat Pull': 90, 'Heels Elevated Goblet Squat': 35, 'DB Bench Press Single-Single-Double': 30 }[p.exercise] || 15 + i * 5;
@@ -31,7 +31,8 @@ setup();
         p.type === 'bodyweight' ? { reps: 6 + (k % 3), rpe: 7 } : { weight: base + 5 * Math.floor(k / 2), reps: 6 + ((k + s) % 3), rpe: 8 });
       return { exercise: p.exercise, category: p.category, type: p.type, perSide: p.perSide, sets: sets };
     });
-    saveSession({ id: 'seed' + n, date: ymd, workout: w, entries: entries });
+    // logged under the workouts' original names, like the real sheet: the app matches them by exercises
+    saveSession({ id: 'seed' + n, date: ymd, workout: { 'Squat & Press': 'Gym Day', 'Deadlift & Bench': 'Gym or Coop Day' }[w], entries: entries });
   }
 })();
 __persistSheets();
@@ -101,9 +102,16 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.waitForSelector('.pick');
     const shot = n => page.screenshot({ path: path.join(out, scheme + '-' + n + '.png'), fullPage: true });
     if (scheme === 'light') await shot('1-picker');
+    // Numbered workouts, each matched to its history (logged under the old names), with this week's status
+    assert.deepStrictEqual(await page.locator('.pick .num').allTextContents(), ['1', '2']);
+    assert.ok(/last|Done/.test(await page.textContent('.pick[data-name="Squat & Press"] .when')), 'old sessions count as this workout');
+    const lede = await page.textContent('.lede'), doneN = await page.locator('.pick.done').count();
+    assert.ok(new RegExp('This week: ' + doneN + ' of 2 done|All 2 done').test(lede), 'week summary matches cards: ' + lede);
+    assert.strictEqual(await page.locator('.pick.next').count(), doneN < 2 ? 1 : 0, 'one workout is up next');
+    assert.ok(/Lat Pull/.test(await page.textContent('.pick[data-name="Squat & Press"] .lifts')), 'main lifts listed');
 
     // Start a workout and log some sets
-    await page.click('.pick[data-name="Gym or Coop Day"]');
+    await page.click('.pick[data-name="Deadlift & Bench"]');
     await page.waitForSelector('.ex-title');
     assert.ok(await page.isVisible('text=Last time,'), 'shows last-time performance');
     assert.ok(await page.isVisible('.tip'), 'first-run tip');
@@ -274,6 +282,7 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
 
     await page.click('nav [data-tab="history"]');
     await page.click('[data-action="toggle"] >> nth=0');
+    assert.ok(!(await page.textContent('#app')).includes('Gym or Coop Day'), 'history shows current workout names');
     assert.ok(await page.isVisible('.hist-head .figs:has-text("in 51 min")'), 'history shows duration');
     assert.ok(await page.isVisible('.hist-head .figs:has-text("1,665 lb")'), 'history shows volume (bench weight was cleared)');
     if (scheme === 'light') await shot('3-history');
@@ -292,7 +301,9 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
 
     // Discarding clears the backup, and a reload doesn't bring it back
     await page.click('nav [data-tab="log"]');
-    await page.click('.pick[data-name="Gym Day"]');
+    assert.ok(await page.isVisible('.pick.done[data-name="Deadlift & Bench"]'), 'today\'s workout shows as done this week');
+    assert.ok(/Done \w{3}/.test(await page.textContent('.pick[data-name="Deadlift & Bench"] .when')));
+    await page.click('.pick[data-name="Squat & Press"]');
     await tapSpin(page.locator('.wheel[data-field="reps"]').first(), 5);
     await page.clock.fastForward(4000);
     await page.waitForFunction(() => /Backed up/.test(document.getElementById('draft-status').textContent));

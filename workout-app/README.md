@@ -2,6 +2,7 @@
 
 A phone web app for logging workouts. Every set you save goes into a Google Sheet you own. It's free, there's no server to run, and Meghan's programs live in the sheet, so you change a workout by editing rows.
 
+- **Workouts are numbered and named for what they train**: 1 Squat & Press, 2 Deadlift & Bench (renamed once from Gym Day / Gym or Coop Day; rename them in the Programs tab any time). Each card says whether it's done this week (weeks start Monday) or which one is up next, and the top line counts this week's workouts. Past sessions count toward a workout by their exercises, so renaming a workout keeps its history.
 - **Workout**: pick a program, and each exercise shows its target, your coach's notes and what you did last time. You enter weight, reps and RPE (or seconds), and it suggests going heavier once you hit the top of a rep range. Coop swaps take one tap, and you can add one-off exercises.
 - **History**: every session, expandable, with PRs marked. You can delete a session you logged by mistake.
 - **Stats**: workouts per week, weekly streak, PRs, a progress chart per exercise (estimated 1-rep max that accounts for RPE, best reps for bodyweight moves, longest set for timed ones), sets by movement pattern and your most-trained exercises.
