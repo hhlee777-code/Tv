@@ -79,6 +79,13 @@ const swipe = async (loc, dy = 240) => {
   await page.waitForTimeout(400); await cdp.detach();
   return (await page.evaluate(() => scrollY)) - y0;
 };
+// Type a weight like a person: tap the box (which takes last time's weight, selected), then type over it.
+const typeWeight = async (loc, v) => {
+  await loc.click();
+  await loc.evaluate(e => e.select());
+  await loc.page().keyboard.press('Backspace');
+  if (v) await loc.page().keyboard.type(v);
+};
 const locked = (card, n) => wheel(card, n).evaluate(w => w.parentNode.classList.contains('locked'));
 const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
 
@@ -118,7 +125,28 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     await page.click('text=⇄ Swap to Dead Start Pushups');
     assert.ok(await page.isVisible('.ex-title:has-text("Dead Start Pushups")'));
     const sumo = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Sumo Deadlift' }) });
-    await sumo.locator('input[data-field="weight"]').first().fill('185');
+    // Tapping an empty weight takes last time's weight for that set; typing replaces it; neither leaks into other sets
+    const row1 = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Single Arm Row Supine Grip' }) });
+    {
+      const lw = n => row1.locator('input[data-field="weight"]').nth(n);
+      assert.ok(await lw(1).getAttribute('placeholder'), 'has last time\'s weight');
+      const ghost1 = await lw(1).getAttribute('placeholder');
+      await lw(1).click();
+      assert.strictEqual(await lw(1).inputValue(), ghost1, 'tap takes last time\'s weight');
+      assert.strictEqual(await lw(2).inputValue(), '', 'accepting a weight doesn\'t fill other sets');
+      await lw(0).click();
+      await page.keyboard.type('95');
+      assert.strictEqual(await lw(0).inputValue(), '95', 'typing replaces the suggested weight');
+      assert.strictEqual(await lw(2).inputValue(), '95', 'a typed weight still carries down to empty sets');
+      assert.strictEqual(await lw(1).inputValue(), await lw(1).getAttribute('placeholder'), '...but not over an accepted one');
+      const split = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'Split Squat' }) }).locator('input[data-field="weight"]').first();
+      await split.evaluate(e => e.scrollIntoView({ block: 'center' }));
+      await split.tap();
+      assert.strictEqual(await split.inputValue(), await split.getAttribute('placeholder'), 'finger tap takes last time\'s weight');
+      await page.keyboard.type('80');
+      assert.strictEqual(await split.inputValue(), '80', 'typing after a finger tap replaces it');
+    }
+    await typeWeight(sumo.locator('input[data-field="weight"]').first(), '185');
     assert.strictEqual(await sumo.locator('input[data-field="weight"]').nth(4).inputValue(), '185', 'weight carries down');
     // RPE locked until weight AND reps are in
     assert.ok(await locked(sumo, 3), 'RPE locked with weight only');
@@ -166,13 +194,13 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     assert.ok(!(await locked(push, 0)), 'bodyweight RPE unlocks with reps');
     // a locked RPE is never saved: bench 70×7 @8, then weight cleared → saved as 7 reps, no RPE
     const bench = page.locator('.card', { has: page.locator('.ex-title', { hasText: 'DB Bench Press' }) });
-    await bench.locator('input[data-field="weight"]').first().fill('70');
+    await typeWeight(bench.locator('input[data-field="weight"]').first(), '70');
     await setReps(bench, 0, 7);
     await spin(bench, 0, 8); await page.waitForTimeout(50);
     assert.strictEqual(await rpeOf(bench, 0), 8);
     assert.ok(/Volume ×4/.test(await bench.textContent()), 'single-single-double counts 4 dumbbell lifts per rep');
     assert.ok(/^3,625 lb lifted$/.test(await page.textContent('#vol-total')), '1,665 + 70×7×4');
-    await bench.locator('input[data-field="weight"]').first().fill('');
+    await typeWeight(bench.locator('input[data-field="weight"]').first(), '');
     assert.ok(await locked(bench, 0));
 
     // Timer on a timed exercise (target 30s)

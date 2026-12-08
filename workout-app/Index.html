@@ -784,7 +784,7 @@ function renderSession() {
     '<div class="session-sub"><input id="sdate" type="date" data-session="date" value="' + esc(s.date) + '" aria-label="Workout date">' +
     '<span id="draft-status"></span></div>';
   if (!store('wl.tipDone', '')) h += '<div class="card tip"><b>How logging works</b><ul>' +
-    '<li>Gray numbers are what you did last time.</li>' +
+    '<li>Gray numbers are what you did last time. Tap a weight to use it, or type a new one.</li>' +
     '<li>Tap a reps or RPE box, then drag it up or down. Swipe anywhere else to scroll.</li>' +
     '<li>RPE opens once the set has its reps. RPE 8 means you had 2 reps left.</li>' +
     '<li>Only sets with reps or seconds are saved.</li></ul>' +
@@ -1098,6 +1098,35 @@ app.addEventListener('keydown', function (e) {
 document.addEventListener('pointerdown', function (e) {
   if (activeWheel && !(e.target.closest && e.target.closest('.wheel') === activeWheel)) deactivateWheel();
 }, true);
+
+// Tapping an empty weight box takes last time's weight for that set (the faded number), selected,
+// so typing replaces it. It applies to this set only: last time's later sets have their own weights.
+app.addEventListener('focusin', function (e) {
+  var t = e.target;
+  if (!active || t.tagName !== 'INPUT' || t.dataset.field !== 'weight' || t.value !== '' || !t.placeholder) return;
+  var i = +t.dataset.ex, j = +t.dataset.set, set = active.entries[i] && active.entries[i].sets[j];
+  if (!set) return;
+  t.value = t.placeholder; set.weight = t.placeholder; delete set.autoW;
+  gateRpe(i, j); updateVolumes(); persist();
+  weightFilled = t;
+  selectFilled(t);
+});
+// Select the suggested weight, unless typing has already started (then leave the typing alone).
+function selectFilled(t) {
+  setTimeout(function () { if (weightFilled === t && document.activeElement === t) t.select(); }, 0);
+}
+// The tap that focused the box places the caret when it ends, so select again then: the first digit typed replaces it.
+var weightFilled = null;
+['mouseup', 'touchend', 'click'].forEach(function (ev) {
+  app.addEventListener(ev, function (e) {
+    if (!weightFilled || e.target !== weightFilled) return;
+    if (e.type === 'click') weightFilled.select();
+    selectFilled(weightFilled);
+  });
+});
+['focusout', 'keydown', 'input'].forEach(function (ev) {
+  app.addEventListener(ev, function (e) { if (e.target === weightFilled) weightFilled = null; }, true);
+});
 
 app.addEventListener('input', function (e) {
   var t = e.target;
