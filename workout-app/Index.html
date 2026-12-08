@@ -67,9 +67,9 @@ textarea { min-height: 60px; resize: vertical; }
 .set-row.running input[data-field="seconds"] { border-color: var(--accent); font-weight: 700; }
 .set-row.goal input[data-field="seconds"] { border-color: var(--good); color: var(--good); }
 .wheel-box { position: relative; min-width: 0; }
-.wheel { height: 42px; overflow-y: hidden; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none;
+.wheel { height: 42px; overflow-y: hidden; scrollbar-width: none;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; touch-action: auto; cursor: pointer; }
-.wheel-box.active .wheel { overflow-y: scroll; touch-action: pan-y; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: var(--surface); }
+.wheel-box.active .wheel { overflow-y: scroll; scroll-snap-type: y mandatory; overscroll-behavior: contain; touch-action: pan-y; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: var(--surface); }
 .wheel-box:not(.active)::before, .wheel-box:not(.active)::after { opacity: .45; }
 .wheel::-webkit-scrollbar { display: none; }
 .wheel:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }

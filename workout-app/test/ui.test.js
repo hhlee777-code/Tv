@@ -68,6 +68,17 @@ const tapSpin = async (loc, v) => {
 const spin = (card, n, v) => tapSpin(wheel(card, n), v);
 const setReps = (card, n, v) => tapSpin(wheel(card, n, 'reps'), v);
 const repsOf = (card, n) => wheel(card, n, 'reps').evaluate(w => +w.dataset.idx);
+// A real finger swipe (CDP touch events) starting on loc; returns how far the page scrolled.
+const swipe = async (loc, dy = 240) => {
+  const page = loc.page(), cdp = await page.context().newCDPSession(page);
+  await loc.evaluate(e => e.scrollIntoView({ block: 'center' }));
+  const b = await loc.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, y0 = await page.evaluate(() => scrollY);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let k = 1; k <= 12; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - k * dy / 12 }] }); await page.waitForTimeout(16); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(400); await cdp.detach();
+  return (await page.evaluate(() => scrollY)) - y0;
+};
 const locked = (card, n) => wheel(card, n).evaluate(w => w.parentNode.classList.contains('locked'));
 const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
 
@@ -115,6 +126,20 @@ const rpeOf = (card, n) => wheel(card, n).evaluate(w => +w.dataset.idx);
     assert.strictEqual(await wheel(sumo, 0, 'reps').evaluate(w => getComputedStyle(w).overflowY), 'hidden', 'idle wheel lets the page scroll');
     await scrollTo(wheel(sumo, 0, 'reps'), 9); await page.waitForTimeout(50);
     assert.strictEqual(await repsOf(sumo, 0), 0, 'idle reps wheel ignores scrolling');
+    // a swipe that starts on an idle wheel scrolls the page and leaves the number alone
+    for (const [f, n] of [['reps', 0], ['rpe', 0], ['rpe', 3]]) {
+      const moved = await swipe(wheel(sumo, n, f));
+      assert.ok(moved > 150, 'swipe starting on an idle ' + f + ' wheel scrolls the page, moved ' + moved);
+    }
+    assert.strictEqual(await repsOf(sumo, 0), 0, 'swipe left reps alone');
+    // once tapped, the same swipe spins the wheel instead of the page
+    await wheel(sumo, 4, 'reps').evaluate(e => e.scrollIntoView({ block: 'center' }));
+    await wheel(sumo, 4, 'reps').tap(); await page.waitForTimeout(100);
+    const r0 = await repsOf(sumo, 4), moved = await swipe(wheel(sumo, 4, 'reps'), 90);
+    assert.ok(Math.abs(moved) < 20, 'active wheel holds the page still, moved ' + moved);
+    assert.ok(await repsOf(sumo, 4) > r0, 'swipe spins the active wheel');
+    await idle(page); await setReps(sumo, 4, 0);
+    assert.strictEqual(await repsOf(sumo, 4), 0);
     await setReps(sumo, 0, 3);
     assert.strictEqual(await repsOf(sumo, 0), 3, 'tap + scroll sets reps');
     assert.ok(!(await locked(sumo, 0)), 'RPE unlocks with weight + reps');
